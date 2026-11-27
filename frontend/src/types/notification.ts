@@ -1,6 +1,7 @@
 export type NotificationType =
   | "BOOK_ISSUED"
   | "BOOK_RETURNED"
+  | "BOOK_DECLARED_LOST"
   | "RESERVATION_READY"
   | "DUE_SOON"
   | "LOAN_OVERDUE"

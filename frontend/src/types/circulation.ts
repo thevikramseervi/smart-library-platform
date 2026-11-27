@@ -44,7 +44,9 @@ export interface Transaction {
   renewal_count: number;
   max_renewals: number;
   returned_at: string | null;
-  status: "ISSUED" | "RETURNED";
+  lost_at?: string | null;
+  loss_reported_on?: string | null;
+  status: "ISSUED" | "RETURNED" | "LOST";
   is_overdue: boolean;
   fine_amount: string | null;
   fine_is_capped: boolean | null;
@@ -115,6 +117,7 @@ export interface Fine {
   created_at: string;
   is_accruing: boolean;
   is_capped: boolean;
+  payment_pending?: boolean;
 }
 
 export interface StudentFineBalance {
@@ -151,7 +154,8 @@ export interface CopyLookupResult extends AvailableCopyResult {
 export interface TransactionListParams {
   page?: number;
   page_size?: number;
-  status?: "ISSUED" | "RETURNED";
+  status?: Transaction["status"];
+  closed?: boolean;
   overdue?: boolean;
   student_id?: string;
   book_id?: string;

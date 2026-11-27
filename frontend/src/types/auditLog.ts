@@ -28,6 +28,7 @@ export type AuditAction =
   | "LANGUAGE_CREATED"
   | "BOOK_ISSUED"
   | "BOOK_RETURNED"
+  | "BOOK_DECLARED_LOST"
   | "BOOK_RENEWED"
   | "FINE_RECORDED"
   | "FINE_PAID"

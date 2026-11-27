@@ -36,10 +36,10 @@ Smart Library Platform is a web application for managing a library catalog, phys
 | **Catalog Management** | Books, authors, categories, publishers, languages |
 | **Digital Books** | With Cloudflare R2 configured and migrations applied, staff can attach one private PDF while creating a title or upload, replace, or remove it later; authenticated users can open or download it from book details |
 | **Inventory / Physical Copies** | Book copies, inventory codes, copy lifecycle (`AVAILABLE`, `BORROWED`, `RESERVED`, `LOST`, `DAMAGED`, `RETIRED`) |
-| **Circulation** | Issue, return, student self-service renewals, active/overdue loans (UTC calendar), student loan history, per-student loan limit, server-side staff loan search and pagination; staff can scan copy QR codes and student library-card QR codes while issuing |
+| **Circulation** | Issue, return, student self-service renewals, staff loss resolution, active/overdue loans (UTC calendar), student loan history, per-student loan limit, server-side staff loan search and pagination; staff can scan copy QR codes and student library-card QR codes while issuing |
 | **QR Codes** | Students can view/download a library-card QR from their profile; staff can view/print student QR codes from user management and print QR labels for one copy or all copies of a book. Student QR encodes `student_code`; copy QR encodes `inventory_code` |
 | **Reservations** | FIFO reservation queue enforced at issue and return time; expired reservations are processed before circulation queue decisions; creation, cancellation, expiry, and fulfillment are included in the admin audit log |
-| **Fines** | Overdue balances accrue on open loans (calendar days, capped), finalize on return, block new borrowing while unpaid, and can be marked paid exactly once after return |
+| **Fines** | Overdue balances accrue on open loans (calendar days, capped), finalize on return or loss, and block new borrowing while unpaid. Lost copies can have a separate replacement charge set by staff. |
 | **Circulation Policy** | Dynamic DB-backed policy management (fine rate, max fine cap, loan period, max active loans, renewal limit, hold expiry), latest editor attribution, and Admin UI |
 | **Dashboards** | Role-specific home dashboards with KPIs and recent activity |
 | **Analytics & Reports** | Admin-only date-filtered circulation and reservation totals/trends, return performance, overdue aging, unpaid fine balance, reservation wait, popular books/categories, department participation, current inventory pressure/utilization, and CSV export |

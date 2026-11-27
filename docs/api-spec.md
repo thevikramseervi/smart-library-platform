@@ -995,6 +995,26 @@ Business rules:
 
 ---
 
+## Declare a Book Lost
+
+```http
+POST /api/v1/transactions/{transaction_id}/declare-lost
+```
+
+Admin or librarian only. Request fields are `reported_on` (a UTC date between
+issue and today) and `replacement_charge` (a required nonnegative INR amount
+with up to two decimal places, including explicit zero).
+
+Closes the loan and marks the copy `LOST`. Any overdue fine is recalculated
+through the report date using the active fine policy. A positive replacement
+charge appears as a separate payable item in Fines and My Fines. Zero creates
+no replacement charge. The action is audited and the student is notified.
+A request for an already closed loan returns 409.
+
+Student history accepts `closed=true` to include returned and lost loans.
+
+---
+
 ## Transaction History
 
 ```http
@@ -1007,7 +1027,7 @@ Access:
 Librarian, Admin
 ```
 
-Query params: `page`, `page_size`, `status` (`ISSUED` | `RETURNED`), `overdue` (bool), `student_id`, `book_id`, `q` (case-insensitive search across book title, inventory code, and student name/code/email).
+Query params: `page`, `page_size`, `status` (`ISSUED` | `RETURNED` | `LOST`), `overdue` (bool), `student_id`, `book_id`, `q` (case-insensitive search across book title, inventory code, and student name/code/email).
 
 ---
 
@@ -1298,6 +1318,28 @@ Admin, Librarian
 
 ---
 
+## Online Fine Checkout
+
+Students can start a Razorpay hosted checkout by sending one or more full
+charge IDs to `POST /api/v1/fines/payments/checkout` with a `fine_ids` array.
+Only positive, unpaid charges belonging to the student on closed loans are
+eligible. The server calculates the INR amount in paise. An open checkout can
+be resumed with the same selection, or cancelled before creating another.
+Staff fine records include `payment_pending` while the charge is in a checkout.
+
+`GET /api/v1/fines/payments/checkout` returns the configured mode and latest
+checkout, verifying pending status with Razorpay. Students can end their own
+checkout with `POST /api/v1/fines/payments/checkout/{id}/cancel`. A failed
+payment attempt leaves charges unpaid and the checkout available for retry.
+Cancelled or expired checkouts release the charges for a new payment.
+
+`POST /api/v1/fines/payments/webhook` verifies Razorpay's signature and
+rechecks status directly with the provider. A verified full capture marks
+the selected charges paid in one transaction. Duplicate callbacks leave the
+settled charges unchanged.
+
+---
+
 ## Mark Fine Paid
 
 ```http
@@ -1315,7 +1357,7 @@ Business rules:
 * Fine responses include `is_accruing`, true while the linked book remains on an overdue open loan, and `is_capped`, true when that open loan's accrued fine has reached the active policy's maximum. Finalized fines are not marked as accruing or capped.
 * Fine responses identify the borrower (`student_name`, `student_code`), title (`book_title`), physical copy (`inventory_code`), and loan `due_at` so staff can tell which circulation record the charge belongs to and when it was due.
 * Open overdue balances are refreshed when fine lists, dashboards, or borrowing eligibility are read. The existing fine is finalized with the return date when the book is returned.
-* An accruing fine cannot be paid until the book is returned (409).
+* An accruing fine cannot be paid until the book is returned or declared lost (409).
 * Marks fine as paid and records `paid_at`; the update is conditional on
   `paid = false`, so concurrent double-pay attempts return 409 instead of
   silently overwriting `paid_at`.

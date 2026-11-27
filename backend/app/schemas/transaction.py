@@ -43,6 +43,13 @@ class TransactionReturnRequest(BaseModel):
         return self
 
 
+class TransactionLossRequest(BaseModel):
+    """Staff confirmation of a lost copy and its replacement charge."""
+
+    reported_on: date
+    replacement_charge: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+
+
 class TransactionUserSummary(BaseModel):
     """Minimal user details on a transaction."""
 
@@ -99,6 +106,8 @@ class TransactionResponse(BaseModel):
     renewal_count: int
     max_renewals: int
     returned_at: datetime | None
+    lost_at: datetime | None = None
+    loss_reported_on: date | None = None
     status: str
     is_overdue: bool
     fine_amount: Decimal | None = None

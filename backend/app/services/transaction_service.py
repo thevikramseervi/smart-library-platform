@@ -1,6 +1,7 @@
 """Circulation transaction business logic."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import utc_now, utc_today
 from app.core.db_errors import commit_or_raise_conflict
 from app.models.book_copy import BookCopyStatus
+from app.models.fine import Fine
 from app.models.reservation import ReservationStatus
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User
@@ -21,6 +23,7 @@ from app.schemas.pagination import PaginatedResponse
 from app.schemas.transaction import (
     StudentActiveTransactionResponse,
     TransactionIssueRequest,
+    TransactionLossRequest,
     TransactionResponse,
     TransactionReturnRequest,
 )
@@ -63,6 +66,8 @@ class TransactionService:
             renewal_count=transaction.renewal_count,
             max_renewals=policy.max_renewals,
             returned_at=transaction.returned_at,
+            lost_at=transaction.lost_at,
+            loss_reported_on=transaction.loss_reported_on,
             status=transaction.status.value,
             is_overdue=self._is_overdue(transaction),
             fine_amount=fine_amount,
@@ -130,15 +135,15 @@ class TransactionService:
         self._expire_stale_reservations()
 
         self.fine_service.sync_open_overdue_fines(student_id)
+        student = self.circulation_repository.get_student_for_update(student_id)
+        if student is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
         if self.fine_repository.has_unpaid_for_student(student_id):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Student has unpaid fines and cannot borrow books",
             )
-
-        student = self.circulation_repository.get_student_for_update(student_id)
-        if student is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
 
         copy = self.circulation_repository.get_copy_for_update(copy_id)
         if copy is None:
@@ -450,6 +455,88 @@ class TransactionService:
         assert refreshed is not None
         return self._to_response(refreshed)
 
+    def declare_lost(
+        self, transaction_id: UUID, payload: TransactionLossRequest, actor: User
+    ) -> TransactionResponse:
+        """Close the specific open loan and record any separate replacement charge."""
+        loan = self.repository.get_by_id(transaction_id)
+        if loan is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loan not found")
+
+        # Match issue lock order, including for borrowers who are now inactive.
+        self.db.get(User, loan.student_id, with_for_update=True, populate_existing=True)
+        copy = self.circulation_repository.get_copy_for_update(loan.book_copy_id)
+        if copy is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book copy not found")
+        transaction = self.repository.get_open_for_copy_for_update(copy.id)
+        if transaction is None or transaction.id != transaction_id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Loan is already closed"
+            )
+
+        now = utc_now()
+        if not transaction.issued_at.astimezone(UTC).date() <= payload.reported_on <= now.date():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="The loss report date must be between the issue date and today (UTC).",
+            )
+
+        transaction.status = TransactionStatus.LOST
+        transaction.lost_at = now
+        transaction.loss_reported_on = payload.reported_on
+        copy.status = BookCopyStatus.LOST
+        overdue = self.fine_service.finalize_overdue_fine(
+            transaction, payload.reported_on, outcome="Overdue at loss report"
+        )
+        charge = payload.replacement_charge.quantize(Decimal("0.01"))
+        replacement = (
+            self.fine_repository.create(
+                Fine(
+                    transaction_id=transaction.id,
+                    kind="REPLACEMENT",
+                    amount=charge,
+                    reason="Lost book replacement charge",
+                    paid=False,
+                )
+            )
+            if charge > 0
+            else None
+        )
+
+        self.audit_log_service.record(
+            actor=actor,
+            action="BOOK_DECLARED_LOST",
+            entity_type="TRANSACTION",
+            entity_id=transaction.id,
+            summary=f'Declared "{copy.book.title}" (copy {copy.inventory_code}) lost',
+            details={
+                "book_title": copy.book.title,
+                "inventory_code": copy.inventory_code,
+                "student_id": str(transaction.student_id),
+                "student_code": transaction.student.student_code,
+                "reported_on": payload.reported_on.isoformat(),
+                "replacement_charge": str(charge),
+                "replacement_fine_id": str(replacement.id) if replacement is not None else None,
+                "overdue_fine": str(overdue.amount) if overdue is not None else "0.00",
+            },
+        )
+        self.notification_service.create_once(
+            user_id=transaction.student_id,
+            event_key=f"loan-lost:{transaction.id}",
+            notification_type="BOOK_DECLARED_LOST",
+            title="Book loss recorded",
+            message=(
+                f"{copy.book.title} was marked lost. Replacement charge: ₹{charge:.2f}. "
+                "Check My Fines for any outstanding balance."
+            ),
+            link="/circulation/my-fines",
+        )
+
+        self.db.commit()
+        refreshed = self.repository.get_by_id_with_relations(transaction.id)
+        assert refreshed is not None
+        return self._to_response(refreshed)
+
     def get_transaction(
         self,
         transaction_id: UUID,
@@ -478,6 +565,7 @@ class TransactionService:
         student_id: UUID | None = None,
         status_filter: TransactionStatus | None = None,
         overdue: bool | None = None,
+        closed: bool = False,
         book_id: UUID | None = None,
         q: str | None = None,
     ) -> PaginatedResponse[TransactionResponse]:
@@ -495,6 +583,7 @@ class TransactionService:
             student_id=student_id,
             status=status_filter,
             overdue=overdue,
+            closed=closed,
             book_id=book_id,
             q=q,
         )

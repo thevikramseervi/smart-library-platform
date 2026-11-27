@@ -20,7 +20,12 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { differenceInCalendarDays, formatDate, getDueDateLabel } from "@/lib/format";
 import { formatInr } from "@/lib/formatCurrency";
 import { listMyActiveTransactions, listMyTransactions, renewLoan } from "@/services/circulation";
-import type { StudentActiveTransaction } from "@/types/circulation";
+import type { StudentActiveTransaction, Transaction } from "@/types/circulation";
+
+function formatLoanClosedDate(transaction: Transaction) {
+  const closedAt = transaction.returned_at ?? transaction.lost_at;
+  return closedAt ? formatDate(closedAt) : "—";
+}
 
 export function MyLoansPage() {
   const queryClient = useQueryClient();
@@ -39,7 +44,7 @@ export function MyLoansPage() {
       listMyTransactions({
         page: historyPage,
         page_size: historyPageSize,
-        status: "RETURNED",
+        closed: true,
       }),
   });
 
@@ -222,13 +227,13 @@ export function MyLoansPage() {
                 )}
                 fields={[
                   { label: "Issued", value: formatDate(transaction.issued_at) },
-                  { label: "Returned", value: transaction.returned_at ? formatDate(transaction.returned_at) : "—" },
+                  { label: "Closed", value: formatLoanClosedDate(transaction) },
                   { label: "Status", value: <LoanStatusBadge status={transaction.status} isOverdue={transaction.is_overdue} />, wide: true },
                 ]}
               />
             ))}
           >
-            <CirculationTableHead columns={["Book", "Issued", "Returned", "Status"]} />
+            <CirculationTableHead columns={["Book", "Issued", "Closed", "Status"]} />
             <tbody>
               {historyQuery.data.items.map((transaction) => (
                 <tr key={transaction.id} className="border-b last:border-b-0">
@@ -242,7 +247,7 @@ export function MyLoansPage() {
                   </td>
                   <td className="px-4 py-3">{formatDate(transaction.issued_at)}</td>
                   <td className="px-4 py-3">
-                    {transaction.returned_at ? formatDate(transaction.returned_at) : "—"}
+                    {formatLoanClosedDate(transaction)}
                   </td>
                   <td className="px-4 py-3">
                     <LoanStatusBadge

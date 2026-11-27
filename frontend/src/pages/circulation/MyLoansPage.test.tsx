@@ -71,7 +71,7 @@ describe("MyLoansPage", () => {
     expect(listMyTransactions).toHaveBeenCalledWith({
       page: 1,
       page_size: 20,
-      status: "RETURNED",
+      closed: true,
     });
 
     queryClient.clear();

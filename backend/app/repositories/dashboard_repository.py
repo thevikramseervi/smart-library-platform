@@ -224,11 +224,13 @@ class DashboardRepository:
         """Return the most relevant timestamp for a transaction event."""
         if transaction.status == TransactionStatus.RETURNED and transaction.returned_at:
             return transaction.returned_at
-        return transaction.issued_at
+        return transaction.lost_at or transaction.issued_at
 
     @staticmethod
     def _transaction_action(transaction: Transaction) -> str:
         """Map transaction status to dashboard action label."""
+        if transaction.status == TransactionStatus.LOST:
+            return "LOSS"
         return "RETURN" if transaction.status == TransactionStatus.RETURNED else "ISSUE"
 
     @staticmethod

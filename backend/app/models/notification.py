@@ -20,7 +20,7 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __table_args__ = (
         CheckConstraint(
             "notification_type IN ('BOOK_ISSUED', 'BOOK_RETURNED', 'RESERVATION_READY', "
-            "'DUE_SOON', 'LOAN_OVERDUE', 'FINE_RECORDED', 'FINE_PAID')",
+            "'DUE_SOON', 'LOAN_OVERDUE', 'FINE_RECORDED', 'FINE_PAID', 'BOOK_DECLARED_LOST')",
             name="ck_notifications_type",
         ),
         UniqueConstraint("user_id", "event_key", name="uq_notifications_user_event_key"),

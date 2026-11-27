@@ -233,6 +233,35 @@ Returns `200` with `status: ok` when the database is reachable; `503` when degra
 
 ---
 
+## Optional UPI Fine Payments
+
+Apply the database migrations before enabling online payments. Checkout is off by default.
+
+For the demo, use a dedicated demo database and set these values on the backend:
+
+```ini
+RAZORPAY_MODE=test
+RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_KEY_SECRET=...
+RAZORPAY_WEBHOOK_SECRET=...
+RAZORPAY_RETURN_URL=https://your-demo-frontend.example/circulation/my-fines
+```
+
+In the Razorpay Test dashboard, register an HTTPS webhook at
+`https://your-demo-api.example/api/v1/fines/payments/webhook` with the same
+webhook secret and subscribe to `payment_link.paid`, `payment_link.expired`,
+and `payment_link.cancelled`. The page also checks checkout status when the
+student returns, so localhost can exercise status checks without a public webhook.
+Use Razorpay's Standard Payment Links checkout and its simulated UPI payment
+details. The first checkout confirms that UPI is available in the test account
+and that the configured return URL works.
+
+Once the institution has an approved merchant account, use the production
+database with `RAZORPAY_MODE=live`, live API credentials, a separate live
+webhook secret and subscription, and the production return URL. Verify one
+authorized payment and confirm settlement before making checkout available
+to students. Leave the demo deployment on its own database and credentials.
+
 ## Configuration Notes for Implemented and Future Features
 
 Features may require additional configuration:

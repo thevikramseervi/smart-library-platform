@@ -90,6 +90,7 @@ class TransactionRepository(BaseRepository[Transaction]):
         student_id: UUID | None = None,
         status: TransactionStatus | None = None,
         overdue: bool | None = None,
+        closed: bool = False,
         book_id: UUID | None = None,
         q: str | None = None,
     ) -> tuple[list[Transaction], int]:
@@ -100,6 +101,8 @@ class TransactionRepository(BaseRepository[Transaction]):
             statement = statement.where(Transaction.student_id == student_id)
         if status is not None:
             statement = statement.where(Transaction.status == status)
+        if closed:
+            statement = statement.where(Transaction.status != TransactionStatus.ISSUED)
         if overdue:
             statement = statement.where(
                 Transaction.status == TransactionStatus.ISSUED,
@@ -156,6 +159,8 @@ class TransactionRepository(BaseRepository[Transaction]):
         )
         if student_id is not None:
             statement = statement.where(Transaction.student_id == student_id)
+        # Serialize accrual with loan closure so a stale refresh cannot overwrite a final fine.
+        statement = statement.order_by(Transaction.id).with_for_update()
         return list(self.db.execute(statement).all())
 
     def count_active_for_student(self, student_id: UUID) -> int:

@@ -22,6 +22,7 @@ import {
   CirculationTable,
   CirculationTableHead,
   FineStatusBadge,
+  StatusBadge,
   PaginationControls,
 } from "@/pages/circulation/components/CirculationShared";
 import { listFines, listStudentFineBalances, markFinePaid } from "@/services/circulation";
@@ -143,7 +144,9 @@ export function StaffFinesPage() {
                     key={fine.id}
                     title={fine.student_name}
                     subtitle={fine.student_code}
-                    status={<FineStatusBadge paid={fine.paid} />}
+                    status={fine.payment_pending
+                      ? <StatusBadge label="Checkout open" variant="info" />
+                      : <FineStatusBadge paid={fine.paid} />}
                     fields={[
                       {
                         label: "Book / copy",
@@ -172,7 +175,7 @@ export function StaffFinesPage() {
                       },
                     ]}
                     action={
-                      !fine.paid && !fine.is_accruing ? (
+                      !fine.paid && !fine.is_accruing && !fine.payment_pending ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -223,7 +226,9 @@ export function StaffFinesPage() {
                       <td className="px-4 py-3">{formatInr(fine.amount)}</td>
                       <td className="px-4 py-3">{fine.reason}</td>
                       <td className="px-4 py-3">
-                        <FineStatusBadge paid={fine.paid} />
+                        {fine.payment_pending
+                          ? <StatusBadge label="Checkout open" variant="info" />
+                          : <FineStatusBadge paid={fine.paid} />}
                         {fine.paid_at ? (
                           <p className="mt-1 text-xs text-muted-foreground">
                             Paid {formatDate(fine.paid_at)}
@@ -236,7 +241,7 @@ export function StaffFinesPage() {
                         ) : null}
                       </td>
                       <td className="px-4 py-3">
-                        {!fine.paid && !fine.is_accruing ? (
+                        {!fine.paid && !fine.is_accruing && !fine.payment_pending ? (
                           <Button
                             variant="outline"
                             size="sm"

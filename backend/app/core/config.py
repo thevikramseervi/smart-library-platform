@@ -1,6 +1,7 @@
 """Application configuration loaded from environment variables."""
 
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     ALLOW_INSECURE_SECRETS: bool = False
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    RAZORPAY_MODE: Literal["off", "test", "live"] = "off"
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
+    RAZORPAY_RETURN_URL: str = "http://localhost:5173/circulation/my-fines"
 
     CLOUD_STORAGE_BUCKET: str = ""
     CLOUD_STORAGE_KEY: str = ""

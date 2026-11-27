@@ -4,16 +4,17 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ActiveLoansPage } from "@/pages/circulation/ActiveLoansPage";
-import { getReservationQueue, listTransactions, returnBook } from "@/services/circulation";
+import { declareLoanLost, getReservationQueue, listTransactions, returnBook } from "@/services/circulation";
 
 vi.mock("@/services/circulation", () => ({
+  declareLoanLost: vi.fn(),
   getReservationQueue: vi.fn(),
   listTransactions: vi.fn(),
   returnBook: vi.fn(),
 }));
 
 vi.mock("@/lib/toast", () => ({
-  appToast: { returned: vi.fn() },
+  appToast: { returned: vi.fn(), success: vi.fn() },
 }));
 
 const loan = {
@@ -187,6 +188,40 @@ describe("ActiveLoansPage return workflow", () => {
       expect(returnBook).toHaveBeenCalledWith({ book_copy_id: "copy-1", pay_fine: true });
     });
 
+    queryClient.clear();
+  });
+
+  it("requires an explicit charge decision before declaring a loan lost", async () => {
+    vi.mocked(declareLoanLost).mockResolvedValue({ ...loan, status: "LOST" } as never);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ActiveLoansPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const table = await screen.findByRole("region", { name: "Returnable active loans" });
+    const moreActions = within(table).getByRole("button", { name: "More actions for INV-001" });
+    expect(screen.queryByRole("menuitem", { name: "Declare lost" })).not.toBeInTheDocument();
+    fireEvent.keyDown(moreActions, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Declare lost" }));
+    const dialog = screen.getByRole("dialog", { name: "Declare book lost" });
+    const confirm = within(dialog).getByRole("button", { name: "Confirm loss" });
+    expect(within(dialog).getByLabelText("Replacement charge (₹)")).toHaveValue("");
+    expect(confirm).toBeDisabled();
+
+    const today = new Date().toISOString().slice(0, 10);
+    fireEvent.click(within(dialog).getByRole("button", { name: "No replacement charge (₹0)" }));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(declareLoanLost).toHaveBeenCalledWith("loan-1", {
+      reported_on: today,
+      replacement_charge: "0",
+    }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
     queryClient.clear();
   });
 });

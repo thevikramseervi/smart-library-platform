@@ -1,14 +1,21 @@
 """Fine endpoints."""
 
+import hashlib
+import hmac
+import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user, get_db, require_roles
+from app.core.config import settings
 from app.models.user import User
 from app.schemas.fine import FineResponse, StudentFineBalanceResponse
+from app.schemas.fine_payment import FineCheckoutRequest, FineCheckoutResponse, FineCheckoutState
 from app.schemas.pagination import PaginatedResponse
+from app.services.fine_payment_service import FinePaymentService
 from app.services.fine_service import FineService
 
 router = APIRouter()
@@ -26,6 +33,68 @@ def list_my_fines(
 ) -> list[FineResponse]:
     """List fines for the authenticated student."""
     return service.list_my_fines(current_user)
+
+
+@router.get("/payments/checkout", response_model=FineCheckoutState)
+def get_fine_checkout(
+    response: Response,
+    student: User = Depends(require_roles("STUDENT")),
+    db: Session = Depends(get_db),
+) -> FineCheckoutState:
+    response.headers["Cache-Control"] = "no-store"
+    return FinePaymentService(db).get_state(student.id)
+
+
+@router.post("/payments/checkout", response_model=FineCheckoutResponse)
+def start_fine_checkout(
+    payload: FineCheckoutRequest,
+    student: User = Depends(require_roles("STUDENT")),
+    db: Session = Depends(get_db),
+) -> FineCheckoutResponse:
+    return FinePaymentService(db).create_checkout(
+        student.id, payload.fine_ids, settings.RAZORPAY_RETURN_URL
+    )
+
+
+@router.post("/payments/checkout/{checkout_id}/cancel", response_model=FineCheckoutResponse)
+def cancel_fine_checkout(
+    checkout_id: UUID,
+    student: User = Depends(require_roles("STUDENT")),
+    db: Session = Depends(get_db),
+) -> FineCheckoutResponse:
+    return FinePaymentService(db).cancel_checkout(student.id, checkout_id)
+
+
+@router.post("/payments/webhook", status_code=204)
+async def fine_payment_webhook(
+    request: Request,
+    signature: str = Header(default="", alias="X-Razorpay-Signature"),
+    db: Session = Depends(get_db),
+) -> Response:
+    service = FinePaymentService(db)
+    if service.mode == "off":
+        raise HTTPException(status_code=404, detail="Payment webhook is unavailable.")
+
+    raw = await request.body()
+    expected = hmac.new(settings.RAZORPAY_WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature.")
+    try:
+        event = json.loads(raw)
+        if event["event"] not in {
+            "payment_link.paid",
+            "payment_link.cancelled",
+            "payment_link.expired",
+        }:
+            return Response(status_code=204)
+        link_id = event["payload"]["payment_link"]["entity"]["id"]
+        if not isinstance(link_id, str):
+            raise ValueError("Invalid payment link ID")
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid webhook payload.") from exc
+
+    await run_in_threadpool(service.reconcile_webhook, link_id)
+    return Response(status_code=204)
 
 
 @router.get("/student-balances", response_model=PaginatedResponse[StudentFineBalanceResponse])

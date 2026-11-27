@@ -25,7 +25,7 @@ export interface LibrarianRecentTransaction {
   book_title: string;
   student_name: string;
   student_code: string | null;
-  action: "ISSUE" | "RETURN";
+  action: "ISSUE" | "RETURN" | "LOSS";
   occurred_at: string;
 }
 
@@ -48,7 +48,7 @@ export interface AdminUserActivity {
 }
 
 export interface AdminCirculationActivity {
-  action: "ISSUE" | "RETURN";
+  action: "ISSUE" | "RETURN" | "LOSS";
   book_title: string;
   student_name: string;
   occurred_at: string;

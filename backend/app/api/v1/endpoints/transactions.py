@@ -12,6 +12,7 @@ from app.schemas.pagination import PaginatedResponse
 from app.schemas.transaction import (
     StudentActiveTransactionResponse,
     TransactionIssueRequest,
+    TransactionLossRequest,
     TransactionResponse,
     TransactionReturnRequest,
 )
@@ -48,6 +49,17 @@ def return_book(
 ) -> TransactionResponse:
     """Return a borrowed book copy."""
     return service.return_copy(payload, current_user)
+
+
+@router.post("/{transaction_id}/declare-lost", response_model=TransactionResponse)
+def declare_lost(
+    transaction_id: UUID,
+    payload: TransactionLossRequest,
+    current_user: User = Depends(require_roles("ADMIN", "LIBRARIAN")),
+    service: TransactionService = Depends(get_transaction_service),
+) -> TransactionResponse:
+    """Record the loss of a specific borrowed copy."""
+    return service.declare_lost(transaction_id, payload, current_user)
 
 
 @router.post("/{transaction_id}/renew", response_model=TransactionResponse)
@@ -91,6 +103,7 @@ def list_my_transactions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     status_filter: TransactionStatus | None = Query(default=None, alias="status"),
+    closed: bool = Query(default=False),
     current_user: User = Depends(get_current_user),
     service: TransactionService = Depends(get_transaction_service),
 ) -> PaginatedResponse[TransactionResponse]:
@@ -102,6 +115,7 @@ def list_my_transactions(
         is_staff=False,
         student_id=current_user.id,
         status_filter=status_filter,
+        closed=closed,
     )
 
 

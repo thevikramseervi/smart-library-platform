@@ -1,17 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MyFinesPage } from "@/pages/circulation/MyFinesPage";
-import { listMyFines } from "@/services/circulation";
+import { getFineCheckout, listMyFines, startFineCheckout } from "@/services/circulation";
 
 vi.mock("@/services/circulation", () => ({
   listMyFines: vi.fn(),
+  getFineCheckout: vi.fn().mockResolvedValue({ mode: "off", checkout: null }),
+  startFineCheckout: vi.fn(),
+  cancelFineCheckout: vi.fn(),
 }));
 
 describe("MyFinesPage", () => {
   beforeEach(() => {
+    vi.mocked(getFineCheckout).mockResolvedValue({ mode: "off", checkout: null });
     vi.mocked(listMyFines).mockResolvedValue([
       {
         id: "fine-unpaid",
@@ -46,6 +51,38 @@ describe("MyFinesPage", () => {
         is_capped: true,
       },
       {
+        id: "fine-replacement",
+        transaction_id: "loan-lost",
+        student_name: "Student Reader",
+        student_code: "STU-1",
+        book_title: "Lost Book",
+        inventory_code: "INV-4",
+        due_at: "2026-10-01",
+        amount: "200.00",
+        reason: "Lost book replacement charge",
+        paid: false,
+        paid_at: null,
+        created_at: "2026-10-12T00:00:00Z",
+        is_accruing: false,
+        is_capped: false,
+      },
+      {
+        id: "fine-returned",
+        transaction_id: "loan-returned",
+        student_name: "Student Reader",
+        student_code: "STU-1",
+        book_title: "Returned Book",
+        inventory_code: "INV-5",
+        due_at: "2026-10-01",
+        amount: "50.25",
+        reason: "Overdue return",
+        paid: false,
+        paid_at: null,
+        created_at: "2026-10-12T00:00:00Z",
+        is_accruing: false,
+        is_capped: false,
+      },
+      {
         id: "fine-paid",
         transaction_id: "loan-paid",
         student_name: "Student Reader",
@@ -56,7 +93,7 @@ describe("MyFinesPage", () => {
         amount: "50.00",
         reason: "Overdue return",
         paid: true,
-        paid_at: "2026-09-10T00:00:00Z",
+        paid_at: "2026-09-10T12:00:00Z",
         created_at: "2026-09-04T00:00:00Z",
         is_accruing: false,
         is_capped: true,
@@ -64,7 +101,8 @@ describe("MyFinesPage", () => {
     ] as never);
   });
 
-  it("totals unpaid balances only and explains ongoing accrual", async () => {
+  it("separates payable charges, active overdue fines, and paid history", async () => {
+    const user = userEvent.setup();
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -77,22 +115,62 @@ describe("MyFinesPage", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText("Total outstanding")).toBeInTheDocument();
-    expect(screen.getByText(/512\.50/)).toBeInTheDocument();
-    const unpaidFineCards = screen.getAllByRole("article").filter((card) =>
-      within(card).queryByText("Unpaid Book"),
-    );
-    expect(unpaidFineCards).toHaveLength(1);
-    expect(within(unpaidFineCards[0]).getByText("₹12.50")).toBeInTheDocument();
-    const desktopTable = within(screen.getByRole("region", { name: "Circulation table" }));
-    expect(within(desktopTable.getByText("Unpaid Book").closest("tr")!).getByText("₹12.50")).toBeInTheDocument();
-    expect(screen.getByText(/includes overdue books that have not yet been returned/i)).toBeInTheDocument();
-    const cappedFineCard = screen.getAllByRole("article").find((card) =>
+    const summary = (await screen.findByText("Total outstanding")).closest("dl")!;
+    expect(within(summary).getByText("₹762.75")).toBeInTheDocument();
+    expect(within(summary).getByText("₹512.50")).toBeInTheDocument();
+    expect(within(summary).getByText("₹250.25")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Outstanding" })).toHaveAttribute("aria-selected", "true");
+
+    const payable = within(screen.getByRole("region", { name: "Payable fines" }));
+    expect(payable.getByText("Lost book replacement charge")).toBeInTheDocument();
+    expect(payable.queryByText("Unpaid Book")).not.toBeInTheDocument();
+    const active = within(screen.getByRole("region", { name: "Fines on overdue loans" }));
+    expect(within(active.getByText("Unpaid Book").closest("tr")!).getByText("₹12.50")).toBeInTheDocument();
+    expect(active.getByText("Maximum reached")).toBeInTheDocument();
+    const cappedCard = screen.getAllByRole("article").find((card) =>
       within(card).queryByText("Capped Book"),
     )!;
-    expect(within(cappedFineCard).getByText("Maximum fine reached")).toBeInTheDocument();
-    expect(desktopTable.getByText("Maximum fine reached")).toBeInTheDocument();
+    expect(within(cappedCard).getByText("Maximum reached")).toBeInTheDocument();
+    expect(screen.queryByText("Paid Book")).not.toBeInTheDocument();
+    expect(screen.queryByText("Total paid to date")).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("tab", { name: "Paid" }));
+    const paidSummary = screen.getByText("Total paid to date").closest("dl")!;
+    expect(within(paidSummary).getByText("₹50.00")).toBeInTheDocument();
+    const paid = within(screen.getByRole("region", { name: "Paid fines" }));
+    expect(paid.getByText("Paid Book")).toBeInTheDocument();
+    expect(paid.getByText("10 Sept 2026")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Payable fines" })).not.toBeInTheDocument();
+    expect(within(summary).getByText("₹762.75")).toBeInTheDocument();
+
+    queryClient.clear();
+  });
+
+  it("checks out only the selected charges and shows their total", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getFineCheckout).mockResolvedValue({ mode: "test", checkout: null });
+    vi.mocked(startFineCheckout).mockImplementation(() => new Promise(() => {}));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <MyFinesPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const payable = within(await screen.findByRole("region", { name: "Payable fines" }));
+    expect(await screen.findByRole("button", { name: "Pay with UPI" })).toBeDisabled();
+    await user.click(payable.getByRole("checkbox", { name: /select returned book/i }));
+    expect(screen.getByRole("button", { name: "Pay with UPI · ₹50.25" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    await user.click(screen.getByRole("button", { name: "Pay with UPI · ₹250.25" }));
+    expect(startFineCheckout).toHaveBeenCalledWith(
+      ["fine-replacement", "fine-returned"],
+      expect.anything(),
+    );
     queryClient.clear();
   });
 });

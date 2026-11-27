@@ -25,6 +25,7 @@ class TransactionStatus(str, enum.Enum):
 
     ISSUED = "ISSUED"
     RETURNED = "RETURNED"
+    LOST = "LOST"
 
 
 class Transaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
@@ -68,6 +69,8 @@ class Transaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         server_default=text("0"),
     )
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lost_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    loss_reported_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[TransactionStatus] = mapped_column(
         Enum(TransactionStatus, name="transactionstatus", create_type=False),
         nullable=False,
@@ -86,4 +89,9 @@ class Transaction(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     book_copy: Mapped["BookCopy"] = relationship("BookCopy", back_populates="transactions")
     student: Mapped["User"] = relationship("User", foreign_keys=[student_id])
     issuer: Mapped["User"] = relationship("User", foreign_keys=[issued_by])
-    fine: Mapped["Fine | None"] = relationship("Fine", back_populates="transaction", uselist=False)
+    fine: Mapped["Fine | None"] = relationship(
+        "Fine",
+        primaryjoin="and_(Transaction.id == Fine.transaction_id, Fine.kind == 'OVERDUE')",
+        viewonly=True,
+        uselist=False,
+    )

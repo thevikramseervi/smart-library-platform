@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { BookCopyStatus } from "@/types/catalog";
 
 type ReservationStatus = "ACTIVE" | "FULFILLED" | "CANCELLED" | "EXPIRED";
-type TransactionStatus = "ISSUED" | "RETURNED";
+type TransactionStatus = "ISSUED" | "RETURNED" | "LOST";
 
 export type StatusBadgeVariant = "default" | "success" | "warning" | "danger" | "info";
 
@@ -87,10 +87,14 @@ export function LoanStatusBadge({
   if (status === "RETURNED") {
     return <StatusBadge label="Returned" variant="success" />;
   }
+  if (status === "LOST") {
+    return <StatusBadge label="Lost" variant="danger" />;
+  }
   return <StatusBadge label="On loan" variant="info" />;
 }
 
-export function CirculationActionBadge({ action }: { action: "ISSUE" | "RETURN" }) {
+export function CirculationActionBadge({ action }: { action: "ISSUE" | "RETURN" | "LOSS" }) {
+  if (action === "LOSS") return <StatusBadge label="Lost" variant="danger" />;
   return action === "RETURN" ? (
     <StatusBadge label="Return" variant="success" />
   ) : (

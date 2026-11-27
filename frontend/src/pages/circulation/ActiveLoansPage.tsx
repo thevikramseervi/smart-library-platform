@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookX, Ellipsis } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { useCallback, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 
@@ -29,6 +31,7 @@ import {
   PaginationControls,
   StatusBadge,
 } from "@/pages/circulation/components/CirculationShared";
+import { DeclareLostDialog } from "@/pages/circulation/components/DeclareLostDialog";
 import { ReturnReservationNoticeActions } from "@/pages/circulation/components/ReservationQueueWarning";
 import { getReservationQueue, listTransactions, returnBook } from "@/services/circulation";
 import type { Reservation, Transaction } from "@/types/circulation";
@@ -67,6 +70,7 @@ export function ActiveLoansPage() {
   const [pageSize, setPageSize] = useState(20);
   const [search, setSearch] = useState(locationState?.search ?? locationState?.inventoryCode ?? "");
   const filter: LoansFilter = searchParams.get("filter") === "overdue" ? "overdue" : "all";
+  const [pendingLoss, setPendingLoss] = useState<Transaction | null>(null);
   const [pendingReturn, setPendingReturn] = useState<Transaction | null>(null);
   const [queueNotice, setQueueNotice] = useState<ReturnQueueNotice | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -135,6 +139,44 @@ export function ActiveLoansPage() {
       setErrorMessage(getApiErrorMessage(error, "Unable to return book."));
     },
   });
+
+  const loanActions = (transaction: Transaction) => (
+    <div className="inline-flex items-center gap-1.5">
+      <Button variant="outline" size="sm" onClick={() => setPendingReturn(transaction)}>
+        Return
+      </Button>
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className="size-9 px-0 text-muted-foreground shadow-none data-[state=open]:bg-muted"
+            aria-label={`More actions for ${transaction.book_copy.inventory_code}`}
+          >
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="end"
+            sideOffset={6}
+            className="z-50 rounded-lg border border-border bg-card p-1 text-card-foreground shadow-md"
+            onCloseAutoFocus={(event) => {
+              if (pendingLoss?.id === transaction.id) event.preventDefault();
+            }}
+          >
+            <DropdownMenu.Item
+              className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium outline-none data-highlighted:bg-muted"
+              onSelect={() => setPendingLoss(transaction)}
+            >
+              <BookX className="size-4 text-muted-foreground" aria-hidden="true" />
+              Declare lost
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </div>
+  );
 
   const studentName = pendingReturn
     ? `${pendingReturn.student.first_name} ${pendingReturn.student.last_name}`
@@ -239,11 +281,7 @@ export function ActiveLoansPage() {
                     : "—",
                 },
               ]}
-              action={(
-                <Button variant="outline" size="sm" onClick={() => setPendingReturn(transaction)}>
-                  Return
-                </Button>
-              )}
+              action={loanActions(transaction)}
             />
           ))}
         >
@@ -270,9 +308,7 @@ export function ActiveLoansPage() {
                     : "—"}
                 </td>
                 <td className="px-4 py-3">
-                  <Button variant="outline" size="sm" onClick={() => setPendingReturn(transaction)}>
-                    Return
-                  </Button>
+                  {loanActions(transaction)}
                 </td>
               </tr>
             ))}
@@ -298,6 +334,10 @@ export function ActiveLoansPage() {
             setPage(1);
           }}
         />
+      ) : null}
+
+      {pendingLoss ? (
+        <DeclareLostDialog loan={pendingLoss} todayUtc={todayUtc} onClose={() => setPendingLoss(null)} />
       ) : null}
 
       <Dialog open={pendingReturn !== null} onOpenChange={(open) => {

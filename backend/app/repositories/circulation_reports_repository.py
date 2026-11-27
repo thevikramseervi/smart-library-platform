@@ -86,10 +86,11 @@ class CirculationReportsRepository:
 
     def _overdue_at_period_end_conditions(self, end_date: date):
         _, end_exclusive = self._range_bounds(end_date, end_date)
+        closed_at = func.coalesce(Transaction.returned_at, Transaction.lost_at)
         still_open_at_end = (
-            Transaction.returned_at.is_(None)
+            closed_at.is_(None)
             if end_date == utc_today()
-            else or_(Transaction.returned_at.is_(None), Transaction.returned_at >= end_exclusive)
+            else or_(closed_at.is_(None), closed_at >= end_exclusive)
         )
         return (
             Transaction.issued_at < end_exclusive,

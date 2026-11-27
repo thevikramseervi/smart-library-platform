@@ -7,7 +7,16 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,12 +28,13 @@ if TYPE_CHECKING:
 
 
 class Fine(Base, UUIDPrimaryKeyMixin, TimestampMixin):
-    """Overdue fine linked to a circulation transaction."""
+    """Charge linked to a circulation transaction."""
 
     __tablename__ = "fines"
     __table_args__ = (
         Index("ix_fines_paid", "paid"),
-        UniqueConstraint("transaction_id"),
+        UniqueConstraint("transaction_id", "kind", name="uq_fines_transaction_kind"),
+        CheckConstraint("kind IN ('OVERDUE', 'REPLACEMENT')", name="ck_fines_kind"),
     )
 
     transaction_id: Mapped[uuid.UUID] = mapped_column(
@@ -32,9 +42,10 @@ class Fine(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         ForeignKey("transactions.id"),
         nullable=False,
     )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="OVERDUE")
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
     paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    transaction: Mapped["Transaction"] = relationship("Transaction", back_populates="fine")
+    transaction: Mapped["Transaction"] = relationship("Transaction")

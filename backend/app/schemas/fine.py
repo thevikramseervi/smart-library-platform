@@ -26,6 +26,7 @@ class FineResponse(BaseModel):
     created_at: datetime
     is_accruing: bool = False
     is_capped: bool = False
+    payment_pending: bool = False
 
 
 class StudentFineBalanceResponse(BaseModel):

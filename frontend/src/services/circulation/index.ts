@@ -27,6 +27,14 @@ export async function returnBook(payload: TransactionReturnRequest): Promise<Tra
   return response.data;
 }
 
+export async function declareLoanLost(
+  transactionId: string,
+  payload: { reported_on: string; replacement_charge: string },
+): Promise<Transaction> {
+  const response = await api.post<Transaction>(`/transactions/${transactionId}/declare-lost`, payload);
+  return response.data;
+}
+
 export async function renewLoan(transactionId: string): Promise<Transaction> {
   const response = await api.post<Transaction>(`/transactions/${transactionId}/renew`);
   return response.data;
@@ -125,5 +133,34 @@ export async function listStudentFineBalances(params?: {
 
 export async function markFinePaid(id: string): Promise<Fine> {
   const response = await api.post<Fine>(`/fines/${id}/pay`);
+  return response.data;
+}
+
+export interface FineCheckout {
+  id: string;
+  fine_ids: string[];
+  amount_paise: number;
+  status: "pending" | "paid" | "cancelled" | "expired";
+  checkout_url: string | null;
+  expires_at: string;
+}
+
+export interface FineCheckoutState {
+  mode: "off" | "test" | "live";
+  checkout: FineCheckout | null;
+}
+
+export async function getFineCheckout(): Promise<FineCheckoutState> {
+  const response = await api.get<FineCheckoutState>("/fines/payments/checkout");
+  return response.data;
+}
+
+export async function startFineCheckout(fineIds: string[]): Promise<FineCheckout> {
+  const response = await api.post<FineCheckout>("/fines/payments/checkout", { fine_ids: fineIds });
+  return response.data;
+}
+
+export async function cancelFineCheckout(id: string): Promise<FineCheckout> {
+  const response = await api.post<FineCheckout>(`/fines/payments/checkout/${id}/cancel`);
   return response.data;
 }

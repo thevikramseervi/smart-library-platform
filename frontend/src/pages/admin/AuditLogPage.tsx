@@ -46,6 +46,7 @@ const actionLabels: Record<AuditAction, string> = {
   LANGUAGE_CREATED: "Language added",
   BOOK_ISSUED: "Book issued",
   BOOK_RETURNED: "Book returned",
+  BOOK_DECLARED_LOST: "Book declared lost",
   BOOK_RENEWED: "Loan renewed",
   FINE_RECORDED: "Fine recorded",
   FINE_PAID: "Fine paid",

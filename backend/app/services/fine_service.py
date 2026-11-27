@@ -1,6 +1,6 @@
 """Fine business logic."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -56,40 +56,41 @@ class FineService:
                 continue
             accrued.append((transaction_id, amount, days_late))
         self.repository.save_accrued_many(accrued)
-        if not accrued:
-            return
         self.db.commit()
 
     def create_overdue_fine(self, transaction: Transaction, returned_at: datetime) -> Fine | None:
         """Create an overdue fine when a book is returned late."""
-        days_late = (returned_at.date() - transaction.due_at).days
-        if days_late <= 0:
-            return None
+        return self.finalize_overdue_fine(transaction, returned_at.date(), outcome="Overdue return")
 
+    def finalize_overdue_fine(
+        self, transaction: Transaction, effective_date: date, *, outcome: str
+    ) -> Fine | None:
+        """Finalize overdue accrual at the effective date of loan closure."""
+        days_late = max(0, (effective_date - transaction.due_at).days)
         policy = self.get_active_policy()
-        amount = min(
-            Decimal(days_late) * policy.daily_overdue_fine_rate,
-            policy.max_fine_amount,
-        )
+        amount = min(Decimal(days_late) * policy.daily_overdue_fine_rate, policy.max_fine_amount)
+        existing = self.repository.get_overdue_for_transaction(transaction.id)
         if amount <= 0:
+            if existing is not None:
+                self.db.delete(existing)
             return None
-        existing = self.repository.get_by_transaction_id(transaction.id)
+        reason = f"{outcome}: {days_late} day(s) late"
         if existing is None:
             return self.repository.create(
                 Fine(
                     transaction_id=transaction.id,
                     amount=amount,
-                    reason=f"Overdue return: {days_late} day(s) late",
+                    reason=reason,
                     paid=False,
                 )
             )
         existing.amount = amount
-        existing.reason = f"Overdue return: {days_late} day(s) late"
+        existing.reason = reason
         existing.paid = False
         existing.paid_at = None
         return existing
 
-    def _response(self, fine: Fine) -> FineResponse:
+    def _response(self, fine: Fine, *, payment_pending: bool = False) -> FineResponse:
         policy = self.get_active_policy()
         return FineResponse(
             id=fine.id,
@@ -104,6 +105,7 @@ class FineService:
             amount=fine.amount,
             reason=fine.reason,
             paid=fine.paid,
+            payment_pending=payment_pending,
             paid_at=fine.paid_at,
             created_at=fine.created_at,
             is_accruing=fine.transaction.status == TransactionStatus.ISSUED,
@@ -137,7 +139,8 @@ class FineService:
             student_id=student_id,
             q=q,
         )
-        responses = [self._response(item) for item in items]
+        pending = self.repository.pending_checkout_fine_ids([item.id for item in items])
+        responses = [self._response(item, payment_pending=item.id in pending) for item in items]
         return PaginatedResponse.create(responses, total, page, page_size)
 
     def list_student_balances(
@@ -159,13 +162,18 @@ class FineService:
 
     def mark_paid(self, fine_id: UUID, paid_by: User) -> FineResponse:
         """Mark a fine as paid exactly once, even under concurrent requests."""
-        fine = self.repository.get_by_id(fine_id)
-        if fine is None:
+        if not self.repository.lock_for_payment(fine_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fine not found")
+        fine = self.repository.get_by_id(fine_id)
+        assert fine is not None
+        if self.repository.pending_checkout_fine_ids([fine_id]):
+            raise HTTPException(
+                status_code=409, detail="An online checkout is open for this charge."
+            )
         if fine.transaction.status == TransactionStatus.ISSUED:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="The overdue book must be returned before its fine can be paid",
+                detail=("The overdue book must be returned or declared lost before payment"),
             )
         updated_rows = self.repository.mark_paid_if_unpaid(fine_id)
         if updated_rows is None:
@@ -190,7 +198,7 @@ class FineService:
             entity_type="FINE",
             entity_id=fine.id,
             summary=(
-                f"Fine of ₹{fine.amount:.2f} for \"{fine.transaction.book_copy.book.title}\" "
+                f'Fine of ₹{fine.amount:.2f} for "{fine.transaction.book_copy.book.title}" '
                 f"was marked paid for {student.first_name} {student.last_name}"
             ),
             details={

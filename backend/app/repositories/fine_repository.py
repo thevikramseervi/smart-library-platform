@@ -12,6 +12,7 @@ from app.core.sql import contains_pattern
 from app.models.book import Book
 from app.models.book_copy import BookCopy
 from app.models.fine import Fine
+from app.models.fine_payment import FinePayment, FinePaymentItem
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User
 from app.repositories.base import BaseRepository
@@ -33,10 +34,32 @@ class FineRepository(BaseRepository[Fine]):
             .joinedload(BookCopy.book),
         )
 
-    def get_by_transaction_id(self, transaction_id: UUID) -> Fine | None:
-        """Return a fine for a transaction, if any."""
-        statement = select(Fine).where(Fine.transaction_id == transaction_id)
+    def get_overdue_for_transaction(self, transaction_id: UUID) -> Fine | None:
+        """Return the overdue charge for this loan."""
+        statement = select(Fine).where(
+            Fine.transaction_id == transaction_id, Fine.kind == "OVERDUE"
+        )
         return self.db.execute(statement).scalar_one_or_none()
+
+    def lock_for_payment(self, fine_id: UUID) -> bool:
+        """Serialize staff payment with online checkout for the same fine."""
+        return (
+            self.db.scalar(select(Fine.id).where(Fine.id == fine_id).with_for_update()) is not None
+        )
+
+    def pending_checkout_fine_ids(self, fine_ids: list[UUID]) -> set[UUID]:
+        if not fine_ids:
+            return set()
+        return set(
+            self.db.scalars(
+                select(FinePaymentItem.fine_id)
+                .join(FinePayment, FinePayment.id == FinePaymentItem.payment_id)
+                .where(
+                    FinePaymentItem.fine_id.in_(fine_ids),
+                    FinePayment.status == "pending",
+                )
+            )
+        )
 
     def mark_paid_if_unpaid(self, fine_id: UUID) -> int | None:
         """Atomically mark an unpaid fine paid.
@@ -136,7 +159,7 @@ class FineRepository(BaseRepository[Fine]):
             else_=zero,
         )
         finalized_case = case(
-            (Transaction.status == TransactionStatus.RETURNED, Fine.amount),
+            (Transaction.status != TransactionStatus.ISSUED, Fine.amount),
             else_=zero,
         )
         accruing_count_case = case(
@@ -175,11 +198,15 @@ class FineRepository(BaseRepository[Fine]):
         total = self.db.execute(
             select(func.count()).select_from(statement.order_by(None).subquery())
         ).scalar_one()
-        rows = self.db.execute(
-            statement.order_by(func.sum(Fine.amount).desc(), User.last_name, User.first_name)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).mappings().all()
+        rows = (
+            self.db.execute(
+                statement.order_by(func.sum(Fine.amount).desc(), User.last_name, User.first_name)
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+            .mappings()
+            .all()
+        )
         items = [
             {
                 "student_id": row["student_id"],
@@ -215,6 +242,7 @@ class FineRepository(BaseRepository[Fine]):
             [
                 {
                     "transaction_id": transaction_id,
+                    "kind": "OVERDUE",
                     "amount": amount,
                     "reason": f"Currently overdue: {days_late} day(s)",
                     "paid": False,
@@ -224,7 +252,7 @@ class FineRepository(BaseRepository[Fine]):
         )
         self.db.execute(
             statement.on_conflict_do_update(
-                index_elements=[Fine.transaction_id],
+                index_elements=[Fine.transaction_id, Fine.kind],
                 set_={
                     "amount": statement.excluded.amount,
                     "reason": statement.excluded.reason,
