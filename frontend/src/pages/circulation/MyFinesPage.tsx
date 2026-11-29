@@ -235,7 +235,7 @@ export function MyFinesPage() {
             <TabsContent value="outstanding" className="space-y-6">
               {paidCheckoutId && checkout ? (
                 <p role="status" className="text-sm font-medium text-primary">
-                  Last confirmed UPI payment · {formatInr(checkout.amount_paise / 100)}
+                  Last confirmed online payment · {formatInr(checkout.amount_paise / 100)}
                   {checkoutState?.mode === "test" ? " (test)" : ""}
                 </p>
               ) : null}
@@ -261,7 +261,7 @@ export function MyFinesPage() {
                       >
                         {startPayment.isPending
                           ? "Opening checkout…"
-                          : `Pay with UPI${selectedFines.length ? ` · ${formatInr(sumFineCents(selectedFines) / 100)}` : ""}`}
+                          : `Pay online${selectedFines.length ? ` · ${formatInr(sumFineCents(selectedFines) / 100)}` : ""}`}
                       </Button>
                       {checkoutState?.mode === "test" ? (
                         <span className="text-xs text-muted-foreground">Test payment · no money moves</span>

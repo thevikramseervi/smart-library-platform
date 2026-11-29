@@ -25,3 +25,38 @@ class FineCheckoutResponse(BaseModel):
 class FineCheckoutState(BaseModel):
     mode: Literal["off", "test", "live"]
     checkout: FineCheckoutResponse | None = None
+
+
+class StaffFinePayment(BaseModel):
+    id: UUID
+    student_name: str
+    student_code: str | None
+    student_email: str
+    amount_paise: int
+    mode: Literal["test", "live"]
+    status: Literal["pending", "paid", "cancelled", "expired"]
+    provider_link_id: str
+    provider_payment_id: str | None
+    created_at: datetime
+    paid_at: datetime | None
+    can_recheck: bool
+
+
+class StaffPaymentSummary(BaseModel):
+    pending: int
+    needs_attention: int
+    paid_today: int
+
+
+class StaffPaymentItem(BaseModel):
+    fine_id: UUID
+    book_title: str
+    inventory_code: str
+    reason: str
+    amount_paise: int
+    fine_paid: bool
+
+
+class StaffPaymentDetails(StaffFinePayment):
+    expires_at: datetime
+    items: list[StaffPaymentItem]

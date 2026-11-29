@@ -179,7 +179,7 @@ Same pattern: install with `uv sync`, migrate on deploy, start Uvicorn on `$PORT
 ## Post-Deploy Checklist
 
 - [ ] `DATABASE_URL` set with `sslmode=require` (Neon)
-- [ ] `uv run alembic upgrade head` succeeded (current repository head: `029_cash_payment_method`; use `alembic heads` to verify the checked-out revision)
+- [ ] `uv run alembic upgrade head` succeeded (current repository head: `030_online_payment_methods`; use `alembic heads` to verify the checked-out revision)
 - [ ] `JWT_SECRET_KEY` is a strong unique value — the server **refuses to start** on known defaults or secrets under 32 characters
 - [ ] `CORS_ORIGINS` includes the exact Vercel frontend URL (scheme + host, no trailing slash)
 - [ ] `VITE_API_BASE_URL` points to the deployed backend `/api/v1`
@@ -233,9 +233,9 @@ Returns `200` with `status: ok` when the database is reachable; `503` when degra
 
 ---
 
-## Optional UPI Fine Payments
+## Optional Online Fine Payments
 
-Apply migrations through `029_cash_payment_method` to the database the deployed
+Apply migrations through `030_online_payment_methods` to the database the deployed
 backend uses. A Render backend connected to Neon uses that Neon database.
 Checkout is off by default (`RAZORPAY_MODE=off`).
 
@@ -264,7 +264,8 @@ and enter the same value in Razorpay's **Secret** field and the backend's
 For local development, the app also checks checkout status when students
 return to **My Fines**. This can verify the return flow without a public webhook.
 Open a Standard Payment Link in Test Mode to see which payment options your
-account offers. If UPI is missing, check with Razorpay. Use Test Mode for
+account offers. The app requests UPI, cards, and net banking. Availability and
+fees depend on the Razorpay account and payment method. Use Test Mode for
 simulated payments.
 
 ### Live setup

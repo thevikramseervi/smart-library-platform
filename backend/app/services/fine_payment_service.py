@@ -1,20 +1,31 @@
-"""Create and reconcile grouped UPI fine payments."""
+"""Create and reconcile grouped online fine payments."""
 
 import re
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.clock import utc_now
+from app.core.sql import contains_pattern
+from app.models.book import Book
+from app.models.book_copy import BookCopy
 from app.models.fine import Fine
 from app.models.fine_payment import FinePayment, FinePaymentItem
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User
-from app.schemas.fine_payment import FineCheckoutResponse, FineCheckoutState
+from app.schemas.fine_payment import (
+    FineCheckoutResponse,
+    FineCheckoutState,
+    StaffFinePayment,
+    StaffPaymentDetails,
+    StaffPaymentItem,
+    StaffPaymentSummary,
+)
+from app.schemas.pagination import PaginatedResponse
 from app.services.audit_log_service import AuditLogService
 from app.services.notification_service import NotificationService
 from app.services.razorpay_client import razorpay_mode, razorpay_request
@@ -24,6 +35,156 @@ class FinePaymentService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.mode = razorpay_mode()
+
+    def _staff_response(self, payment: FinePayment, student: User) -> StaffFinePayment:
+        return StaffFinePayment(
+            id=payment.id,
+            student_name=f"{student.first_name} {student.last_name}".strip(),
+            student_code=student.student_code,
+            student_email=student.email,
+            amount_paise=payment.amount_paise,
+            mode=payment.mode,
+            status=payment.status,
+            provider_link_id=payment.provider_link_id,
+            provider_payment_id=payment.provider_payment_id,
+            created_at=payment.created_at,
+            paid_at=payment.paid_at,
+            can_recheck=payment.status == "pending" and payment.mode == self.mode,
+        )
+
+    def staff_payment_summary(self) -> StaffPaymentSummary:
+        now = utc_now()
+        start_of_day = datetime.combine(now.date(), time.min, tzinfo=UTC)
+        pending = FinePayment.status == "pending"
+        paid_today = (
+            (FinePayment.status == "paid")
+            & (FinePayment.paid_at >= start_of_day)
+            & (FinePayment.paid_at < start_of_day + timedelta(days=1))
+        )
+        row = self.db.execute(
+            select(
+                func.count().filter(pending),
+                func.count().filter(pending & (FinePayment.expires_at <= now)),
+                func.count().filter(paid_today),
+            )
+        ).one()
+        return StaffPaymentSummary(pending=row[0], needs_attention=row[1], paid_today=row[2])
+
+    def list_staff_payments(
+        self,
+        page: int,
+        page_size: int,
+        query: str | None,
+        status_filter: str | None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        date_field: str = "created",
+    ) -> PaginatedResponse[StaffFinePayment]:
+        statement = select(FinePayment, User).join(User, FinePayment.student_id == User.id)
+        if status_filter == "needs_attention":
+            statement = statement.where(
+                FinePayment.status == "pending", FinePayment.expires_at <= utc_now()
+            )
+        elif status_filter == "paid_today":
+            start_of_day = datetime.combine(utc_now().date(), time.min, tzinfo=UTC)
+            statement = statement.where(
+                FinePayment.status == "paid",
+                FinePayment.paid_at >= start_of_day,
+                FinePayment.paid_at < start_of_day + timedelta(days=1),
+            )
+        elif status_filter:
+            statement = statement.where(FinePayment.status == status_filter)
+        timestamp = FinePayment.paid_at if date_field == "paid" else FinePayment.created_at
+        if start_date:
+            statement = statement.where(
+                timestamp >= datetime.combine(start_date, time.min, tzinfo=UTC)
+            )
+        if end_date and end_date < date.max:
+            statement = statement.where(
+                timestamp < datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=UTC)
+            )
+        elif end_date:
+            statement = statement.where(timestamp.is_not(None))
+        if query:
+            pattern = contains_pattern(query)
+            statement = statement.where(
+                or_(
+                    User.first_name.ilike(pattern),
+                    User.last_name.ilike(pattern),
+                    func.concat(User.first_name, " ", User.last_name).ilike(pattern),
+                    User.student_code.ilike(pattern),
+                    User.email.ilike(pattern),
+                    FinePayment.provider_link_id.ilike(pattern),
+                    FinePayment.provider_payment_id.ilike(pattern),
+                )
+            )
+        total = self.db.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        rows = self.db.execute(
+            statement.order_by(FinePayment.created_at.desc(), FinePayment.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        return PaginatedResponse.create(
+            [self._staff_response(payment, student) for payment, student in rows],
+            total,
+            page,
+            page_size,
+        )
+
+    def get_staff_payment(self, payment_id: UUID) -> StaffPaymentDetails:
+        result = self.db.execute(
+            select(FinePayment, User)
+            .join(User, FinePayment.student_id == User.id)
+            .where(FinePayment.id == payment_id)
+        ).one_or_none()
+        if result is None:
+            raise HTTPException(status_code=404, detail="Payment not found.")
+        payment, student = result
+        rows = self.db.execute(
+            select(FinePaymentItem, Fine, BookCopy, Book)
+            .join(Fine, FinePaymentItem.fine_id == Fine.id)
+            .join(Transaction, Fine.transaction_id == Transaction.id)
+            .join(BookCopy, Transaction.book_copy_id == BookCopy.id)
+            .join(Book, BookCopy.book_id == Book.id)
+            .where(FinePaymentItem.payment_id == payment.id)
+            .order_by(Book.title, BookCopy.inventory_code, Fine.id)
+        ).all()
+        items = [
+            StaffPaymentItem(
+                fine_id=fine.id,
+                book_title=book.title,
+                inventory_code=copy.inventory_code,
+                reason=fine.reason,
+                amount_paise=item.amount_paise,
+                fine_paid=fine.paid,
+            )
+            for item, fine, copy, book in rows
+        ]
+        return StaffPaymentDetails(
+            **self._staff_response(payment, student).model_dump(),
+            expires_at=payment.expires_at,
+            items=items,
+        )
+
+    def recheck_staff_payment(self, payment_id: UUID) -> StaffFinePayment:
+        self._require_enabled()
+        payment = self.db.scalar(
+            select(FinePayment).where(FinePayment.id == payment_id).with_for_update()
+        )
+        if payment is None:
+            raise HTTPException(status_code=404, detail="Payment not found.")
+        if payment.mode != self.mode:
+            raise HTTPException(
+                status_code=409,
+                detail="This payment belongs to a different payment mode.",
+            )
+        if payment.status == "pending":
+            self._refresh(payment)
+        student = self.db.get(User, payment.student_id)
+        assert student is not None
+        result = self._staff_response(payment, student)
+        self.db.commit()
+        return result
 
     def _latest(self, student_id: UUID) -> FinePayment | None:
         return self.db.scalar(
@@ -139,7 +300,24 @@ class FinePaymentService:
                 "callback_url": callback_url,
                 "callback_method": "get",
                 "options": {
-                    "checkout": {"method": {"upi": 1, "card": 0, "netbanking": 0, "wallet": 0}}
+                    "checkout": {
+                        "config": {
+                            "display": {
+                                "blocks": {
+                                    "library_payments": {
+                                        "name": "Payment methods",
+                                        "instruments": [
+                                            {"method": "upi"},
+                                            {"method": "card"},
+                                            {"method": "netbanking"},
+                                        ],
+                                    }
+                                },
+                                "sequence": ["block.library_payments"],
+                                "preferences": {"show_default_blocks": False},
+                            }
+                        }
+                    }
                 },
             },
         )
@@ -264,9 +442,14 @@ class FinePaymentService:
                     and payment.get("status") == "captured"
                     and payment.get("amount") == checkout.amount_paise
                     and payment.get("currency") == "INR"
-                    and payment.get("method") == "upi"
                 ):
-                    method = "UPI"
+                    provider_method = payment.get("method")
+                    if isinstance(provider_method, str):
+                        method = {
+                            "upi": "UPI",
+                            "card": "CARD",
+                            "netbanking": "NETBANKING",
+                        }.get(provider_method, "ONLINE")
             except HTTPException:
                 # A method lookup failure must not prevent a verified payment from settling.
                 pass

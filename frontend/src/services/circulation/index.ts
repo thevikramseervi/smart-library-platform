@@ -178,3 +178,66 @@ export async function getFineReceipt(id: string): Promise<FineReceipt> {
   const response = await api.get<FineReceipt>(`/fines/${id}/receipt`);
   return response.data;
 }
+
+export interface StaffFinePayment {
+  id: string;
+  student_name: string;
+  student_code: string | null;
+  student_email: string;
+  amount_paise: number;
+  mode: "test" | "live";
+  status: "pending" | "paid" | "cancelled" | "expired";
+  provider_link_id: string;
+  provider_payment_id: string | null;
+  created_at: string;
+  paid_at: string | null;
+  can_recheck: boolean;
+}
+
+export async function listOnlinePayments(params: {
+  page: number;
+  page_size: number;
+  q?: string;
+  status?: StaffFinePayment["status"] | "needs_attention" | "paid_today";
+  start_date?: string;
+  end_date?: string;
+  date_field?: "created" | "paid";
+}): Promise<PaginatedResponse<StaffFinePayment>> {
+  const response = await api.get<PaginatedResponse<StaffFinePayment>>("/fines/payments", { params });
+  return response.data;
+}
+
+export async function recheckOnlinePayment(id: string): Promise<StaffFinePayment> {
+  const response = await api.post<StaffFinePayment>(`/fines/payments/${id}/recheck`);
+  return response.data;
+}
+
+
+export interface OnlinePaymentSummary {
+  pending: number;
+  needs_attention: number;
+  paid_today: number;
+}
+
+export async function getOnlinePaymentSummary(): Promise<OnlinePaymentSummary> {
+  const response = await api.get<OnlinePaymentSummary>("/fines/payments/summary");
+  return response.data;
+}
+
+
+export interface StaffPaymentDetails extends StaffFinePayment {
+  expires_at: string;
+  items: {
+    fine_id: string;
+    book_title: string;
+    inventory_code: string;
+    reason: string;
+    amount_paise: number;
+    fine_paid: boolean;
+  }[];
+}
+
+export async function getOnlinePayment(id: string): Promise<StaffPaymentDetails> {
+  const response = await api.get<StaffPaymentDetails>(`/fines/payments/${id}`);
+  return response.data;
+}

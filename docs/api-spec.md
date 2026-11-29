@@ -1336,7 +1336,36 @@ Cancelled or expired checkouts release the charges for a new payment.
 `POST /api/v1/fines/payments/webhook` verifies Razorpay's signature and
 rechecks status directly with the provider. A verified full capture marks
 the selected charges paid in one transaction. Duplicate callbacks leave the
-settled charges unchanged. Fine responses include `paid` and `paid_at`. The nullable `payment_method` is `UPI`, `ONLINE`, `CASH`, or `DESK`. UPI is recorded when verified with Razorpay. Older payments without a known channel remain null.
+settled charges unchanged. Fine responses include `paid` and `paid_at`. The nullable `payment_method` is `UPI`, `CARD`, `NETBANKING`, `ONLINE`, `CASH`, or `DESK`. Online methods are recorded when verified with Razorpay. Older payments without a known channel remain null.
+
+---
+
+## Staff Online Payment Reconciliation
+
+`GET /api/v1/fines/payments` is available to librarians and admins. It supports
+`page`, `page_size`, `q` (student name, code, email, or Razorpay link/payment
+ID), `start_date` and `end_date` (inclusive UTC dates), `date_field`
+(`created`, the default, or `paid`), and `status` (`pending`, `paid`, `cancelled`, `expired`,
+`needs_attention`, or `paid_today`). The
+response includes the payment mode and whether the current configuration can
+recheck it. Date filters apply to the selected timestamp. Unpaid checkouts have
+no payment date. An end date before the start date returns 422.
+
+`GET /api/v1/fines/payments/{payment_id}` returns one checkout with its
+student, status, timestamps, Razorpay IDs, and selected charges. Charge amounts
+come from the checkout snapshots; each item also reports whether the fine is
+currently paid. This endpoint is available only to admins and librarians.
+
+`GET /api/v1/fines/payments/summary` returns counts of pending checkouts,
+pending checkouts past their expiry time, and payments recorded as paid today.
+The day uses UTC. Counts include test and live payments and do not depend on the
+search filter. Expired-time pending checkouts remain pending until verified.
+
+`POST /api/v1/fines/payments/{payment_id}/recheck` queries Razorpay for a
+pending checkout and applies the same verified settlement rules as webhooks.
+It only works when the payment mode matches the configured mode. A provider
+failure or a payment needing reconciliation returns an error without marking
+charges paid. Rechecking a completed payment is safe.
 
 ---
 

@@ -189,11 +189,11 @@ describe("MyFinesPage", () => {
     );
 
     const payable = within(await screen.findByRole("region", { name: "Payable fines" }));
-    expect(await screen.findByRole("button", { name: "Pay with UPI" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Pay online" })).toBeDisabled();
     await user.click(payable.getByRole("checkbox", { name: /select returned book/i }));
-    expect(screen.getByRole("button", { name: "Pay with UPI · ₹50.25" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Pay online · ₹50.25" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Select all" }));
-    await user.click(screen.getByRole("button", { name: "Pay with UPI · ₹250.25" }));
+    await user.click(screen.getByRole("button", { name: "Pay online · ₹250.25" }));
     expect(startFineCheckout).toHaveBeenCalledWith(
       ["fine-replacement", "fine-returned"],
       expect.anything(),

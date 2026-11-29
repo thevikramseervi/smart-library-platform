@@ -27,6 +27,7 @@ import {
   PaginationControls,
 } from "@/pages/circulation/components/CirculationShared";
 import { listFines, listStudentFineBalances, markFinePaid } from "@/services/circulation";
+import { OnlinePayments } from "@/pages/circulation/components/OnlinePayments";
 import { FineReceiptDialog } from "@/pages/circulation/components/FineReceiptDialog";
 import type { Fine, PaginatedResponse, StudentFineBalance } from "@/types/circulation";
 
@@ -39,7 +40,7 @@ export function StaffFinesPage() {
   const [paymentMethod, setPaymentMethod] = useState<"CASH" | "DESK" | "">("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "unpaid" | "paid">("all");
-  const [view, setView] = useState<"records" | "students">("records");
+  const [view, setView] = useState<"records" | "students" | "payments">("records");
   const [studentFilter, setStudentFilter] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(search.trim());
   const queryClient = useQueryClient();
@@ -96,6 +97,7 @@ export function StaffFinesPage() {
         <TabsList aria-label="Fine views" className="w-fit max-w-full">
           <TabsTrigger value="records">Fine records</TabsTrigger>
           <TabsTrigger value="students">By student</TabsTrigger>
+          <TabsTrigger value="payments">Online payments</TabsTrigger>
         </TabsList>
 
         <TabsContent value="records" className="mt-0 space-y-6">
@@ -305,6 +307,8 @@ export function StaffFinesPage() {
             />
           )}
         </TabsContent>
+
+        <TabsContent value="payments" className="mt-0"><OnlinePayments /></TabsContent>
 
         <TabsContent value="students" className="mt-0 space-y-6">
           <div className="space-y-2">

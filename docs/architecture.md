@@ -1,6 +1,6 @@
 # Smart Library Platform - Architecture Document
 
-**Implementation snapshot:** 2026-11-29 (Alembic head `029_cash_payment_method`)
+**Implementation snapshot:** 2026-11-29 (Alembic head `030_online_payment_methods`)
 
 ## 1. Project Overview
 
@@ -260,7 +260,7 @@ Server-side enforcement:
 
 Calendar-day overdue balances accrue for open overdue loans when fine lists, dashboards, or issue eligibility are checked, clamped to `max_fine_amount`. The same overdue fine is finalized using the return date or the staff-entered loss report date. Declaring a loan lost marks both the loan and copy as lost. Staff explicitly enter a replacement amount, and a positive amount creates a separate charge.
 
-Staff can record payment for finalized fines at the desk. When Razorpay is configured, students can select one or more finalized charges and pay the full amount of each selected charge in hosted checkout. Pending checkout prevents staff from recording a second payment for those charges. A signed webhook or a checkout status check triggers provider verification before the backend marks those charges paid. Paid history shows the date and amount of each charge. Paid history identifies verified UPI, online, cash, and desk payments. Older payments with no recorded channel show “Method unavailable”. Students and staff can view receipts, including grouped online charges and the Razorpay payment ID.
+Staff can record payment for finalized fines at the desk. When Razorpay is configured, students can select one or more finalized charges and pay the full amount of each selected charge in hosted checkout. Pending checkout prevents staff from recording a second payment for those charges. A signed webhook or a checkout status check triggers provider verification before the backend marks those charges paid. Paid history shows the date and amount of each charge. Paid history identifies verified UPI, card, and net banking, as well as other online, cash, and desk payments. Older payments with no recorded channel show “Method unavailable”. Students and staff can view receipts, including grouped online charges and the Razorpay payment ID.
 
 ### Circulation Policy Management Module (Sprint 4.9)
 
@@ -396,7 +396,7 @@ See [`deployment.md`](deployment.md) for environment variables and checklist.
 
 Digital PDF storage uses a private Cloudflare R2 bucket. The Render backend
 must have the `CLOUD_STORAGE_*` settings configured, and the target database
-must be migrated through the current repository head, `029_cash_payment_method`.
+must be migrated through the current repository head, `030_online_payment_methods`.
 
 ---
 

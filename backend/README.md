@@ -37,7 +37,7 @@ uv sync
 
 ---
 
-Online fine checkout is optional and off by default. See the [Razorpay settings](../docs/deployment.md#optional-upi-fine-payments) for test and live setup.
+Online fine checkout is optional and off by default. See the [Razorpay settings](../docs/deployment.md#optional-online-fine-payments) for test and live setup.
 
 ## Database Setup
 
@@ -113,6 +113,7 @@ Migration files live in `alembic/versions/`:
 | `027_fine_payments` | Adds online checkout attempts and their selected fines |
 | `028_fine_payment_method` | Records online and desk payment channels |
 | `029_cash_payment_method` | Allows verified UPI and staff-recorded cash payment methods |
+| `030_online_payment_methods` | Adds card and net banking payment methods |
 
 ---
 

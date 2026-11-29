@@ -3,6 +3,8 @@
 import hashlib
 import hmac
 import json
+from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
@@ -18,7 +20,14 @@ from app.schemas.fine import (
     FineResponse,
     StudentFineBalanceResponse,
 )
-from app.schemas.fine_payment import FineCheckoutRequest, FineCheckoutResponse, FineCheckoutState
+from app.schemas.fine_payment import (
+    FineCheckoutRequest,
+    FineCheckoutResponse,
+    FineCheckoutState,
+    StaffFinePayment,
+    StaffPaymentDetails,
+    StaffPaymentSummary,
+)
 from app.schemas.pagination import PaginatedResponse
 from app.services.fine_payment_service import FinePaymentService
 from app.services.fine_service import FineService
@@ -100,6 +109,53 @@ async def fine_payment_webhook(
 
     await run_in_threadpool(service.reconcile_webhook, link_id)
     return Response(status_code=204)
+
+
+@router.get("/payments", response_model=PaginatedResponse[StaffFinePayment])
+def list_online_payments(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    q: str | None = Query(default=None, min_length=1, max_length=100),
+    start_date: date | None = None,
+    end_date: date | None = None,
+    date_field: Literal["created", "paid"] = "created",
+    status_filter: Literal[
+        "pending", "paid", "cancelled", "expired", "needs_attention", "paid_today"
+    ] | None = Query(default=None, alias="status"),
+    _staff: User = Depends(require_roles("ADMIN", "LIBRARIAN")),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[StaffFinePayment]:
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(status_code=422, detail="Start date must be on or before end date.")
+    return FinePaymentService(db).list_staff_payments(
+        page, page_size, q, status_filter, start_date, end_date, date_field
+    )
+
+
+@router.get("/payments/summary", response_model=StaffPaymentSummary)
+def online_payment_summary(
+    _staff: User = Depends(require_roles("ADMIN", "LIBRARIAN")),
+    db: Session = Depends(get_db),
+) -> StaffPaymentSummary:
+    return FinePaymentService(db).staff_payment_summary()
+
+
+@router.get("/payments/{payment_id}", response_model=StaffPaymentDetails)
+def get_online_payment(
+    payment_id: UUID,
+    _staff: User = Depends(require_roles("ADMIN", "LIBRARIAN")),
+    db: Session = Depends(get_db),
+) -> StaffPaymentDetails:
+    return FinePaymentService(db).get_staff_payment(payment_id)
+
+
+@router.post("/payments/{payment_id}/recheck", response_model=StaffFinePayment)
+def recheck_online_payment(
+    payment_id: UUID,
+    _staff: User = Depends(require_roles("ADMIN", "LIBRARIAN")),
+    db: Session = Depends(get_db),
+) -> StaffFinePayment:
+    return FinePaymentService(db).recheck_staff_payment(payment_id)
 
 
 @router.get("/student-balances", response_model=PaginatedResponse[StudentFineBalanceResponse])
