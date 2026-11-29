@@ -102,7 +102,7 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT
 3. Build command: `uv sync --frozen`
 4. Start command: `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 5. Add environment variables (see below).
-6. Run migrations in a **Release Command**: `uv run alembic upgrade head`
+6. Apply the [database migrations](#2-run-migrations) to the Neon database used by this service before deploying code that depends on them.
 
 ### Railway / Fly.io
 
@@ -179,7 +179,7 @@ Same pattern: install with `uv sync`, migrate on deploy, start Uvicorn on `$PORT
 ## Post-Deploy Checklist
 
 - [ ] `DATABASE_URL` set with `sslmode=require` (Neon)
-- [ ] `uv run alembic upgrade head` succeeded (current repository head: `025_revoked_tokens`; use `alembic heads` to verify the checked-out revision)
+- [ ] `uv run alembic upgrade head` succeeded (current repository head: `028_fine_payment_method`; use `alembic heads` to verify the checked-out revision)
 - [ ] `JWT_SECRET_KEY` is a strong unique value — the server **refuses to start** on known defaults or secrets under 32 characters
 - [ ] `CORS_ORIGINS` includes the exact Vercel frontend URL (scheme + host, no trailing slash)
 - [ ] `VITE_API_BASE_URL` points to the deployed backend `/api/v1`
@@ -235,7 +235,11 @@ Returns `200` with `status: ok` when the database is reachable; `503` when degra
 
 ## Optional UPI Fine Payments
 
-Apply the database migrations before enabling online payments. Checkout is off by default.
+Apply migrations through `028_fine_payment_method` to the database the deployed
+backend uses. A Render backend connected to Neon uses that Neon database.
+Checkout is off by default (`RAZORPAY_MODE=off`).
+
+### Test setup
 
 For the demo, use a dedicated demo database and set these values on the backend:
 
@@ -247,20 +251,39 @@ RAZORPAY_WEBHOOK_SECRET=...
 RAZORPAY_RETURN_URL=https://your-demo-frontend.example/circulation/my-fines
 ```
 
-In the Razorpay Test dashboard, register an HTTPS webhook at
-`https://your-demo-api.example/api/v1/fines/payments/webhook` with the same
-webhook secret and subscribe to `payment_link.paid`, `payment_link.expired`,
-and `payment_link.cancelled`. The page also checks checkout status when the
-student returns, so localhost can exercise status checks without a public webhook.
-Use Razorpay's Standard Payment Links checkout and its simulated UPI payment
-details. The first checkout confirms that UPI is available in the test account
-and that the configured return URL works.
+### Webhook setup
 
-Once the institution has an approved merchant account, use the production
-database with `RAZORPAY_MODE=live`, live API credentials, a separate live
-webhook secret and subscription, and the production return URL. Verify one
-authorized payment and confirm settlement before making checkout available
-to students. Leave the demo deployment on its own database and credentials.
+In Razorpay, select the mode that matches the backend configuration and
+register `https://<backend-host>/api/v1/fines/payments/webhook`. Use the public
+backend origin (for example, the Render service URL). Generate a separate
+webhook secret with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+and enter the same value in Razorpay's **Secret** field and the backend's
+`RAZORPAY_WEBHOOK_SECRET` setting. Select `payment_link.paid`,
+`payment_link.cancelled`, and `payment_link.expired`.
+
+For local development, the app also checks checkout status when students
+return to **My Fines**. This can verify the return flow without a public webhook.
+Open a Standard Payment Link in Test Mode to see which payment options your
+account offers. If UPI is missing, check with Razorpay. Use Test Mode for
+simulated payments.
+
+### Live setup
+
+1. Use the approved merchant account for collecting library fines. Submit the
+   public frontend URL for website verification if Razorpay requests it. If
+   reviewer access is required, provide a dedicated demo student account.
+2. In the backend environment on Render, set `RAZORPAY_MODE=live` and configure
+   the live credentials in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Set
+   `RAZORPAY_RETURN_URL` to the deployed
+   frontend's `/circulation/my-fines` page.
+3. Configure the webhook in Live Mode using a live webhook secret. Save the
+   matching secret in the backend environment and redeploy.
+4. In **My Fines → Outstanding**, confirm an eligible finalized charge can open
+   checkout. Verify that a captured payment appears in Razorpay and the selected
+   charges move to **Paid** in the app. Check the webhook delivery in Razorpay.
+
+Store the API and webhook secrets in the backend environment. Keep the demo
+deployment on its own database and test credentials.
 
 ## Configuration Notes for Implemented and Future Features
 

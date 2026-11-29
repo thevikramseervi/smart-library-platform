@@ -88,6 +88,7 @@ class FineService:
         existing.reason = reason
         existing.paid = False
         existing.paid_at = None
+        existing.payment_method = None
         return existing
 
     def _response(self, fine: Fine, *, payment_pending: bool = False) -> FineResponse:
@@ -107,6 +108,7 @@ class FineService:
             paid=fine.paid,
             payment_pending=payment_pending,
             paid_at=fine.paid_at,
+            payment_method=fine.payment_method,
             created_at=fine.created_at,
             is_accruing=fine.transaction.status == TransactionStatus.ISSUED,
             is_capped=(

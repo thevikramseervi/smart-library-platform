@@ -9,7 +9,7 @@ recommendation and semantic-search endpoints also report processing-stage
 timings. See the backend README and API reference for what these measurements
 include and how to inspect them.
 
-**Documentation snapshot:** 2026-11-11. See the sprint reports for dated
+**Documentation snapshot:** 2026-11-29. See the sprint reports for dated
 delivery history; their old test counts and limitations are not current status.
 
 ---
@@ -40,11 +40,12 @@ Smart Library Platform is a web application for managing a library catalog, phys
 | **QR Codes** | Students can view/download a library-card QR from their profile; staff can view/print student QR codes from user management and print QR labels for one copy or all copies of a book. Student QR encodes `student_code`; copy QR encodes `inventory_code` |
 | **Reservations** | FIFO reservation queue enforced at issue and return time; expired reservations are processed before circulation queue decisions; creation, cancellation, expiry, and fulfillment are included in the admin audit log |
 | **Fines** | Overdue balances accrue on open loans (calendar days, capped), finalize on return or loss, and block new borrowing while unpaid. Lost copies can have a separate replacement charge set by staff. |
+| **Fine Payments** | Staff can record payment at the desk. Students can pay selected finalized charges through Razorpay when configured. See the [deployment guide](docs/deployment.md#optional-upi-fine-payments). |
 | **Circulation Policy** | Dynamic DB-backed policy management (fine rate, max fine cap, loan period, max active loans, renewal limit, hold expiry), latest editor attribution, and Admin UI |
 | **Dashboards** | Role-specific home dashboards with KPIs and recent activity |
 | **Analytics & Reports** | Admin-only date-filtered circulation and reservation totals/trends, return performance, overdue aging, unpaid fine balance, reservation wait, popular books/categories, department participation, current inventory pressure/utilization, and CSV export |
-| **Audit Log** | Admin-only, read-only history for catalog, digital PDF, inventory, reference-data, department, and user changes; book issue/return/renewal; reservation creation/cancellation/expiry/fulfillment; fine recording/payment; and circulation policy changes |
-| **In-app Notifications** | User-scoped confirmations for book issues/returns and fine payments, plus alerts for reservation-ready copies, due-soon or overdue loans, and recorded fines |
+| **Audit Log** | Admin-only, read-only history for catalog, digital PDF, inventory, reference-data, department, and user changes; book issue, return, renewal, and loss; reservation creation/cancellation/expiry/fulfillment; fine recording/payment; and circulation policy changes |
+| **In-app Notifications** | User-scoped confirmations for book issues, returns, losses, and fine payments, plus alerts for reservation-ready copies, due-soon or overdue loans, and recorded fines |
 | **Ratings & Reviews** | Students rate each book once (1–5) and can add, edit, or remove an optional written review; authenticated users can see the average and recent reviews on book detail pages |
 | **Recommendations** | Student dashboard shows a diverse set of available, unseen titles based on positive ratings, saved likes, borrowing history, library popularity, and community ratings; it displays six at a time with in-place browsing, using indexed semantic similarity and non-semantic fallbacks when available |
 | **Semantic Search** | `GET /books/search` natural-language ranking via FastEmbed (`BAAI/bge-small-en-v1.5`) + pgvector; book creates/edits and searchable author/category/publisher renames or soft deletions queue affected books for background reindexing, with admin status/retry/full rebuild and an offline reindex command |

@@ -1327,8 +1327,8 @@ eligible. The server calculates the INR amount in paise. An open checkout can
 be resumed with the same selection, or cancelled before creating another.
 Staff fine records include `payment_pending` while the charge is in a checkout.
 
-`GET /api/v1/fines/payments/checkout` returns the configured mode and latest
-checkout, verifying pending status with Razorpay. Students can end their own
+`GET /api/v1/fines/payments/checkout` returns the effective mode (`off`, `test`, or `live`) and the latest
+checkout for that mode, verifying pending status with Razorpay. Students can end their own
 checkout with `POST /api/v1/fines/payments/checkout/{id}/cancel`. A failed
 payment attempt leaves charges unpaid and the checkout available for retry.
 Cancelled or expired checkouts release the charges for a new payment.
@@ -1336,7 +1336,7 @@ Cancelled or expired checkouts release the charges for a new payment.
 `POST /api/v1/fines/payments/webhook` verifies Razorpay's signature and
 rechecks status directly with the provider. A verified full capture marks
 the selected charges paid in one transaction. Duplicate callbacks leave the
-settled charges unchanged.
+settled charges unchanged. Fine responses include `paid` and `paid_at`. The nullable `payment_method` is `ONLINE` or `DESK`. Older payments without a known channel remain null.
 
 ---
 
@@ -1356,8 +1356,8 @@ Business rules:
 
 * Fine responses include `is_accruing`, true while the linked book remains on an overdue open loan, and `is_capped`, true when that open loan's accrued fine has reached the active policy's maximum. Finalized fines are not marked as accruing or capped.
 * Fine responses identify the borrower (`student_name`, `student_code`), title (`book_title`), physical copy (`inventory_code`), and loan `due_at` so staff can tell which circulation record the charge belongs to and when it was due.
-* Open overdue balances are refreshed when fine lists, dashboards, or borrowing eligibility are read. The existing fine is finalized with the return date when the book is returned.
-* An accruing fine cannot be paid until the book is returned or declared lost (409).
+* Open overdue balances are refreshed when fine lists, dashboards, or borrowing eligibility are read. The existing fine is finalized at the return date or the recorded loss report date.
+* An accruing fine cannot be paid until the book is returned or declared lost (409). Staff payment also returns 409 while a pending online checkout holds the charge.
 * Marks fine as paid and records `paid_at`; the update is conditional on
   `paid = false`, so concurrent double-pay attempts return 409 instead of
   silently overwriting `paid_at`.
@@ -1705,7 +1705,7 @@ generated when the app is opened; no scheduled worker is used.
 }
 ```
 
-Supported types: `BOOK_ISSUED`, `BOOK_RETURNED`, `RESERVATION_READY`,
+Supported types: `BOOK_ISSUED`, `BOOK_RETURNED`, `BOOK_DECLARED_LOST`, `RESERVATION_READY`,
 `DUE_SOON`, `LOAN_OVERDUE`, `FINE_RECORDED`, and `FINE_PAID`. Issue and return
 confirmations and fine records are saved in the same database transaction as
 the circulation action.
@@ -1924,7 +1924,7 @@ Query parameters:
 |-----------|-------|
 | `page` | 1-based page, defaults to `1` |
 | `page_size` | 1–100, defaults to `20` |
-| `action` | `BOOK_CREATED`, `BOOK_UPDATED`, `BOOK_DELETED`, `DIGITAL_RESOURCE_UPLOADED`, `DIGITAL_RESOURCE_REMOVED`, `COPY_CREATED`, `COPY_UPDATED`, `AUTHOR_CREATED`, `AUTHOR_UPDATED`, `AUTHOR_DELETED`, `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `PUBLISHER_CREATED`, `PUBLISHER_UPDATED`, `PUBLISHER_DELETED`, `LANGUAGE_CREATED`, `DEPARTMENT_CREATED`, `DEPARTMENT_UPDATED`, `DEPARTMENT_DELETED`, `USER_CREATED`, `USER_UPDATED`, `USER_DEACTIVATED`, `USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`, `BOOK_ISSUED`, `BOOK_RETURNED`, `BOOK_RENEWED`, `RESERVATION_CREATED`, `RESERVATION_CANCELLED`, `RESERVATION_EXPIRED`, `RESERVATION_FULFILLED`, `FINE_RECORDED`, `FINE_PAID`, or `CIRCULATION_POLICY_UPDATED` |
+| `action` | `BOOK_CREATED`, `BOOK_UPDATED`, `BOOK_DELETED`, `DIGITAL_RESOURCE_UPLOADED`, `DIGITAL_RESOURCE_REMOVED`, `COPY_CREATED`, `COPY_UPDATED`, `AUTHOR_CREATED`, `AUTHOR_UPDATED`, `AUTHOR_DELETED`, `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `PUBLISHER_CREATED`, `PUBLISHER_UPDATED`, `PUBLISHER_DELETED`, `LANGUAGE_CREATED`, `DEPARTMENT_CREATED`, `DEPARTMENT_UPDATED`, `DEPARTMENT_DELETED`, `USER_CREATED`, `USER_UPDATED`, `USER_DEACTIVATED`, `USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`, `BOOK_ISSUED`, `BOOK_RETURNED`, `BOOK_DECLARED_LOST`, `BOOK_RENEWED`, `RESERVATION_CREATED`, `RESERVATION_CANCELLED`, `RESERVATION_EXPIRED`, `RESERVATION_FULFILLED`, `FINE_RECORDED`, `FINE_PAID`, or `CIRCULATION_POLICY_UPDATED` |
 | `q` | Search actor name/email, summary, entity type, or entity ID; max 200 characters |
 | `start_date`, `end_date` | Inclusive UTC calendar dates; start must be on or before end |
 

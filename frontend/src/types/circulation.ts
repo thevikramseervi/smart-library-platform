@@ -114,6 +114,7 @@ export interface Fine {
   reason: string;
   paid: boolean;
   paid_at: string | null;
+  payment_method?: "ONLINE" | "DESK" | null;
   created_at: string;
   is_accruing: boolean;
   is_capped: boolean;

@@ -273,6 +273,7 @@ class FinePaymentService:
         for fine, _ in fines:
             fine.paid = True
             fine.paid_at = now
+            fine.payment_method = "ONLINE"
         checkout.status = "paid"
         checkout.paid_at = now
         checkout.provider_payment_id = provider_payment_id

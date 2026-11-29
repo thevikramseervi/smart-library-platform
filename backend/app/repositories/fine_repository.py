@@ -74,7 +74,7 @@ class FineRepository(BaseRepository[Fine]):
         statement = (
             update(Fine)
             .where(Fine.id == fine_id, Fine.paid.is_(False))
-            .values(paid=True, paid_at=datetime.now(UTC))
+            .values(paid=True, paid_at=datetime.now(UTC), payment_method="DESK")
         )
         result = self.db.execute(statement)
         return result.rowcount

@@ -1,6 +1,6 @@
 # Smart Library Platform - Architecture Document
 
-**Implementation snapshot:** 2026-11-11 (Alembic head `025_revoked_tokens`)
+**Implementation snapshot:** 2026-11-29 (Alembic head `028_fine_payment_method`)
 
 ## 1. Project Overview
 
@@ -256,9 +256,11 @@ Server-side enforcement:
 * Expired reservations are processed before issue/return queue decisions; cancelling/expiring the last reservation releases held copies back to `AVAILABLE`
 * Staff loans are managed in one Loans view with All and Overdue filters, backend search, QR scanning, pagination, and return confirmation. Returning an overdue copy can record fine payment and surfaces the next reservation in the queue.
 
-### Fine Workflow (Sprint 4)
+### Fine Workflow
 
-Calendar-day overdue balances accrue for open overdue loans when fine lists, dashboards, or issue eligibility are checked, clamped to `max_fine_amount`. The same fine is finalized on return; staff can mark it paid only after return. Payment is exactly-once via a conditional update. INR display in frontend.
+Calendar-day overdue balances accrue for open overdue loans when fine lists, dashboards, or issue eligibility are checked, clamped to `max_fine_amount`. The same overdue fine is finalized using the return date or the staff-entered loss report date. Declaring a loan lost marks both the loan and copy as lost. Staff explicitly enter a replacement amount, and a positive amount creates a separate charge.
+
+Staff can record payment for finalized fines at the desk. When Razorpay is configured, students can select one or more finalized charges and pay the full amount of each selected charge in hosted checkout. Pending checkout prevents staff from recording a second payment for those charges. A signed webhook or a checkout status check triggers provider verification before the backend marks those charges paid. Paid history shows the date and amount of each charge. Paid history identifies online and desk payments. Older payments with no recorded channel show “Method unavailable”.
 
 ### Circulation Policy Management Module (Sprint 4.9)
 
@@ -370,7 +372,7 @@ of twenty.
 ### In-App Notifications (Implemented)
 
 Persistent, user-scoped in-app alerts for issued and returned books, due-soon
-and overdue loans, reservation-ready copies, overdue fines, and fine payments.
+and overdue loans, reservation-ready copies, recorded book losses, overdue fines, and fine payments.
 The notification center supports unread counts and read state.
 Due and overdue reminders are generated when the authenticated user opens the
 app; no background scheduler, email provider, or push service is required.
@@ -394,7 +396,7 @@ See [`deployment.md`](deployment.md) for environment variables and checklist.
 
 Digital PDF storage uses a private Cloudflare R2 bucket. The Render backend
 must have the `CLOUD_STORAGE_*` settings configured, and the target database
-must be migrated through the current repository head, `025_revoked_tokens`.
+must be migrated through the current repository head, `028_fine_payment_method`.
 
 ---
 
@@ -419,11 +421,11 @@ must be migrated through the current repository head, `025_revoked_tokens`.
 
 ### Included (Current Implementation)
 
-Physical library catalog and inventory, digital PDF files, circulation, reservations, fines, ratings and reviews, recommendations, semantic search, admin users/departments, role dashboards, reservation-aware staff UX, catalog/reference-data/department/user/circulation/policy audit history.
+Physical library catalog and inventory, digital PDF files, circulation, reservations, fines and optional Razorpay checkout, ratings and reviews, recommendations, semantic search, admin users/departments, role dashboards, reservation-aware staff UX, catalog/reference-data/department/user/circulation/policy audit history.
 
 ### Excluded / Future
 
-Student self-service issue/return, payment gateway, multi-branch libraries, RFID, microservices, AI chatbots, and analytics beyond circulation reports.
+Student self-service issue/return, multi-branch libraries, RFID, microservices, AI chatbots, and analytics beyond circulation reports.
 
 ---
 

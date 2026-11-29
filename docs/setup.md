@@ -142,6 +142,16 @@ cd ../frontend && pnpm dev
 
 ---
 
+## Local Fine Payments
+
+Staff can record finalized fine payments with the default `RAZORPAY_MODE=off`.
+To try online checkout locally, use Razorpay Test Mode and a separate demo
+database. The demo database can run in Docker or on a separate Neon branch.
+For a local frontend on port 5173, use
+`RAZORPAY_RETURN_URL=http://localhost:5173/circulation/my-fines`.
+See the [deployment guide](deployment.md#optional-upi-fine-payments) for the
+backend settings and webhook setup.
+
 ## Migrations
 
 Always run from `backend/`:

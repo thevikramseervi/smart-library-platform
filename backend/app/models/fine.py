@@ -35,6 +35,10 @@ class Fine(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Index("ix_fines_paid", "paid"),
         UniqueConstraint("transaction_id", "kind", name="uq_fines_transaction_kind"),
         CheckConstraint("kind IN ('OVERDUE', 'REPLACEMENT')", name="ck_fines_kind"),
+        CheckConstraint(
+            "payment_method IS NULL OR (paid AND payment_method IN ('ONLINE', 'DESK'))",
+            name="ck_fines_payment_method",
+        ),
     )
 
     transaction_id: Mapped[uuid.UUID] = mapped_column(
@@ -47,5 +51,6 @@ class Fine(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
     paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payment_method: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     transaction: Mapped["Transaction"] = relationship("Transaction")

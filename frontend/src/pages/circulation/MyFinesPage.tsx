@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatDate } from "@/lib/format";
 import { formatInr } from "@/lib/formatCurrency";
+import { paymentMethodLabel } from "@/lib/paymentMethod";
 import {
   CirculationPageHeader,
   CirculationRecordCard,
@@ -77,6 +78,7 @@ function FineList({
           fields={[
             { label: "Amount", value: formatInr(fine.amount) },
             ...(dateLabel ? [{ label: dateLabel, value: fineDate(fine) }] : []),
+            ...(view === "paid" ? [{ label: "Payment method", value: paymentMethodLabel(fine) }] : []),
             {
               label: "Charge",
               value: fine.reason,
@@ -91,7 +93,7 @@ function FineList({
         />
       ))}
     >
-      <CirculationTableHead columns={[...(selection ? ["Select"] : []), "Book / copy", "Charge", ...(dateLabel ? [dateLabel] : []), "Amount"]} />
+      <CirculationTableHead columns={[...(selection ? ["Select"] : []), "Book / copy", "Charge", ...(dateLabel ? [dateLabel] : []), ...(view === "paid" ? ["Payment method"] : []), "Amount"]} />
       <tbody>
         {fines.map((fine) => (
           <tr key={fine.id} className="border-b last:border-b-0">
@@ -107,6 +109,7 @@ function FineList({
               ) : null}
             </td>
             {dateLabel ? <td className="px-4 py-3">{fineDate(fine)}</td> : null}
+            {view === "paid" ? <td className="px-4 py-3">{paymentMethodLabel(fine)}</td> : null}
             <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">{formatInr(fine.amount)}</td>
           </tr>
         ))}

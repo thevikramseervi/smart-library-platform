@@ -2,7 +2,7 @@
 
 Delivery history for the Smart Library Platform **Circulation & Administration** phase (Sprint 4 through 4.7), plus documentation alignment in Sprint 4.8.
 
-Test counts are recorded at the time each sprint was completed and may increase in later sprints.
+Test counts are recorded at the time each sprint was completed. For current behavior, see the [architecture guide](architecture.md) and [API specification](api-spec.md).
 
 ---
 

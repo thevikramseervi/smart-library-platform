@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatDate } from "@/lib/format";
 import { formatInr } from "@/lib/formatCurrency";
+import { paymentMethodLabel } from "@/lib/paymentMethod";
 import { useDebouncedValue } from "@/lib/hooks";
 import { appToast } from "@/lib/toast";
 import {
@@ -165,7 +166,7 @@ export function StaffFinesPage() {
                       {
                         label: "Payment details",
                         value: fine.paid_at
-                          ? `Paid ${formatDate(fine.paid_at)}`
+                          ? `Paid ${formatDate(fine.paid_at)} · ${paymentMethodLabel(fine)}`
                           : fine.is_accruing
                             ? fine.is_capped
                               ? "Maximum fine reached"
@@ -231,7 +232,7 @@ export function StaffFinesPage() {
                           : <FineStatusBadge paid={fine.paid} />}
                         {fine.paid_at ? (
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Paid {formatDate(fine.paid_at)}
+                            Paid {formatDate(fine.paid_at)} · {paymentMethodLabel(fine)}
                           </p>
                         ) : null}
                         {fine.is_accruing ? (

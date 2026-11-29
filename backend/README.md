@@ -37,6 +37,8 @@ uv sync
 
 ---
 
+Online fine checkout is optional and off by default. See the [Razorpay settings](../docs/deployment.md#optional-upi-fine-payments) for test and live setup.
+
 ## Database Setup
 
 ### Local Docker (from repository root)
@@ -107,6 +109,9 @@ Migration files live in `alembic/versions/`:
 | `023_student_admission_year` | Replaces the users' `semester` column with optional `admission_year`; existing semester values are not converted |
 | `024_recommendation_feedback` | Adds per-student, per-book `LIKE` and `DISMISS` feedback for recommendations |
 | `025_revoked_tokens` | Tracks logged-out access token digests until expiry |
+| `026_lost_loans` | Adds lost-loan status and dates, replacement charges, and loss notifications |
+| `027_fine_payments` | Adds online checkout attempts and their selected fines |
+| `028_fine_payment_method` | Records online and desk payment channels |
 
 ---
 

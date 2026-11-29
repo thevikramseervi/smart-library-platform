@@ -17,7 +17,12 @@ and query-cache state. Password changes and resets revoke all previous tokens.
 - `/admin/*` — admin user, department, circulation-policy, semantic-search index, analytics/report, and audit-log management
 
 Route guards control navigation for user experience; backend role checks are
-authoritative. The books catalog includes optional semantic search. Staff return
+authoritative. In **Circulation → My Fines**, students can distinguish charges
+payable now from balances still accruing on overdue loans. The **Paid** tab shows
+paid charges, payment dates, and the total paid to date. Students can select
+finalized charges for Razorpay checkout when the backend enables it. Paid rows show whether payment was online or recorded at the desk, when known.
+
+The books catalog includes optional semantic search. Staff return
 search is server-side and paginated.
 Staff can print a copy label or all labels for a book from its detail page. Copy
 labels encode the inventory code; issue scans select an eligible copy, while

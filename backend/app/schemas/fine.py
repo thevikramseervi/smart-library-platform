@@ -23,6 +23,7 @@ class FineResponse(BaseModel):
     reason: str
     paid: bool
     paid_at: datetime | None
+    payment_method: str | None = None
     created_at: datetime
     is_accruing: bool = False
     is_capped: bool = False
