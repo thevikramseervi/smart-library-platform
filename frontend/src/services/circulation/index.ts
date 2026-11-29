@@ -131,8 +131,8 @@ export async function listStudentFineBalances(params?: {
   return response.data;
 }
 
-export async function markFinePaid(id: string): Promise<Fine> {
-  const response = await api.post<Fine>(`/fines/${id}/pay`);
+export async function markFinePaid({ id, method }: { id: string; method: "CASH" | "DESK" }): Promise<Fine> {
+  const response = await api.post<Fine>(`/fines/${id}/pay`, { payment_method: method });
   return response.data;
 }
 
@@ -162,5 +162,19 @@ export async function startFineCheckout(fineIds: string[]): Promise<FineCheckout
 
 export async function cancelFineCheckout(id: string): Promise<FineCheckout> {
   const response = await api.post<FineCheckout>(`/fines/payments/checkout/${id}/cancel`);
+  return response.data;
+}
+
+export interface FineReceipt {
+  student_name: string;
+  paid_at: string | null;
+  payment_method: Fine["payment_method"];
+  reference: string | null;
+  total: string;
+  items: { book_title: string; inventory_code: string; reason: string; amount: string }[];
+}
+
+export async function getFineReceipt(id: string): Promise<FineReceipt> {
+  const response = await api.get<FineReceipt>(`/fines/${id}/receipt`);
   return response.data;
 }

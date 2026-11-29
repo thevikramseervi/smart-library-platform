@@ -23,6 +23,7 @@ import {
   startFineCheckout,
   type FineCheckoutState,
 } from "@/services/circulation";
+import { FineReceiptDialog } from "@/pages/circulation/components/FineReceiptDialog";
 import type { Fine } from "@/types/circulation";
 
 function sumFineCents(fines: Fine[]) {
@@ -43,6 +44,7 @@ function FineList({
   view: "payable" | "active" | "paid";
   selection?: { ids: Set<string>; toggle: (id: string) => void; disabled: boolean };
 }) {
+  const [receiptFine, setReceiptFine] = useState<Fine | null>(null);
   const dateLabel = view === "active" ? "Due date" : view === "paid" ? "Paid on" : null;
   function fineDate(fine: Fine) {
     const date = view === "active" ? fine.due_at : fine.paid_at;
@@ -67,13 +69,14 @@ function FineList({
   }
 
   return (
+    <>
     <CirculationTable
       ariaLabel={label}
       mobileContent={fines.map((fine) => (
         <CirculationRecordCard
           key={fine.id}
           title={fine.book_title}
-          action={selector(fine)}
+          action={view === "paid" ? <Button variant="outline" size="sm" onClick={() => setReceiptFine(fine)}>View receipt</Button> : selector(fine)}
           subtitle={fine.inventory_code}
           fields={[
             { label: "Amount", value: formatInr(fine.amount) },
@@ -93,7 +96,7 @@ function FineList({
         />
       ))}
     >
-      <CirculationTableHead columns={[...(selection ? ["Select"] : []), "Book / copy", "Charge", ...(dateLabel ? [dateLabel] : []), ...(view === "paid" ? ["Payment method"] : []), "Amount"]} />
+      <CirculationTableHead columns={[...(selection ? ["Select"] : []), "Book / copy", "Charge", ...(dateLabel ? [dateLabel] : []), ...(view === "paid" ? ["Payment method"] : []), "Amount", ...(view === "paid" ? ["Receipt"] : [])]} />
       <tbody>
         {fines.map((fine) => (
           <tr key={fine.id} className="border-b last:border-b-0">
@@ -111,10 +114,13 @@ function FineList({
             {dateLabel ? <td className="px-4 py-3">{fineDate(fine)}</td> : null}
             {view === "paid" ? <td className="px-4 py-3">{paymentMethodLabel(fine)}</td> : null}
             <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">{formatInr(fine.amount)}</td>
+            {view === "paid" ? <td className="px-4 py-3"><Button variant="outline" size="sm" onClick={() => setReceiptFine(fine)}>View receipt</Button></td> : null}
           </tr>
         ))}
       </tbody>
     </CirculationTable>
+    <FineReceiptDialog fine={receiptFine} onClose={() => setReceiptFine(null)} />
+    </>
   );
 }
 
@@ -165,7 +171,13 @@ export function MyFinesPage() {
   const fines = data ?? [];
   const payable = fines.filter((fine) => !fine.paid && !fine.is_accruing);
   const active = fines.filter((fine) => !fine.paid && fine.is_accruing);
-  const paid = fines.filter((fine) => fine.paid);
+  const paid = fines.filter((fine) => fine.paid).sort((a, b) => {
+    const aTime = a.paid_at ? Date.parse(a.paid_at) : Number.NaN;
+    const bTime = b.paid_at ? Date.parse(b.paid_at) : Number.NaN;
+    if (!Number.isFinite(aTime)) return Number.isFinite(bTime) ? 1 : 0;
+    if (!Number.isFinite(bTime)) return -1;
+    return bTime - aTime;
+  });
   const payableCents = sumFineCents(payable);
   const activeCents = sumFineCents(active);
   const canPayOnline = Boolean(checkoutState && checkoutState.mode !== "off");

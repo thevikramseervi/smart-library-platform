@@ -112,6 +112,7 @@ Migration files live in `alembic/versions/`:
 | `026_lost_loans` | Adds lost-loan status and dates, replacement charges, and loss notifications |
 | `027_fine_payments` | Adds online checkout attempts and their selected fines |
 | `028_fine_payment_method` | Records online and desk payment channels |
+| `029_cash_payment_method` | Allows verified UPI and staff-recorded cash payment methods |
 
 ---
 

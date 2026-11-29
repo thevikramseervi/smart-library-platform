@@ -255,9 +255,24 @@ class FinePaymentService:
                 or not re.fullmatch(r"pay_[a-zA-Z0-9]+", captures[0]["payment_id"])
             ):
                 raise HTTPException(status_code=502, detail="Could not verify captured payment.")
-            self._settle(checkout, captures[0]["payment_id"])
+            payment_id = captures[0]["payment_id"]
+            method = "ONLINE"
+            try:
+                payment = razorpay_request("GET", f"payments/{payment_id}")
+                if (
+                    payment.get("id") == payment_id
+                    and payment.get("status") == "captured"
+                    and payment.get("amount") == checkout.amount_paise
+                    and payment.get("currency") == "INR"
+                    and payment.get("method") == "upi"
+                ):
+                    method = "UPI"
+            except HTTPException:
+                # A method lookup failure must not prevent a verified payment from settling.
+                pass
+            self._settle(checkout, payment_id, method)
 
-    def _settle(self, checkout: FinePayment, provider_payment_id: str) -> None:
+    def _settle(self, checkout: FinePayment, provider_payment_id: str, method: str) -> None:
         items = self._items(checkout)
         amounts = {item.fine_id: item.amount_paise for item in items}
         fines = self._lock_fines(checkout.student_id, list(amounts))
@@ -273,7 +288,7 @@ class FinePaymentService:
         for fine, _ in fines:
             fine.paid = True
             fine.paid_at = now
-            fine.payment_method = "ONLINE"
+            fine.payment_method = method
         checkout.status = "paid"
         checkout.paid_at = now
         checkout.provider_payment_id = provider_payment_id

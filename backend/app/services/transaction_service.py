@@ -394,7 +394,7 @@ class TransactionService:
         if payload.pay_fine and fine is not None:
             fine.paid = True
             fine.paid_at = returned_at
-            fine.payment_method = "DESK"
+            fine.payment_method = payload.payment_method
         if fine is not None:
             fine_was_paid = payload.pay_fine
             fine_status_message = (
@@ -448,6 +448,7 @@ class TransactionService:
                     "student_name": student_name,
                     "student_code": student.student_code,
                     "paid": bool(payload.pay_fine),
+                    "payment_method": payload.payment_method if payload.pay_fine else None,
                 },
             )
 

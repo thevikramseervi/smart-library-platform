@@ -61,7 +61,7 @@ class FineRepository(BaseRepository[Fine]):
             )
         )
 
-    def mark_paid_if_unpaid(self, fine_id: UUID) -> int | None:
+    def mark_paid_if_unpaid(self, fine_id: UUID, payment_method: str = "DESK") -> int | None:
         """Atomically mark an unpaid fine paid.
 
         Returns the number of rows updated (0 when already paid), or None
@@ -74,7 +74,7 @@ class FineRepository(BaseRepository[Fine]):
         statement = (
             update(Fine)
             .where(Fine.id == fine_id, Fine.paid.is_(False))
-            .values(paid=True, paid_at=datetime.now(UTC), payment_method="DESK")
+            .values(paid=True, paid_at=datetime.now(UTC), payment_method=payment_method)
         )
         result = self.db.execute(statement)
         return result.rowcount

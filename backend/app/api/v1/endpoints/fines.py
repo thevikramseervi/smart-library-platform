@@ -12,7 +12,12 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import get_current_user, get_db, require_roles
 from app.core.config import settings
 from app.models.user import User
-from app.schemas.fine import FineResponse, StudentFineBalanceResponse
+from app.schemas.fine import (
+    FinePaymentRequest,
+    FineReceipt,
+    FineResponse,
+    StudentFineBalanceResponse,
+)
 from app.schemas.fine_payment import FineCheckoutRequest, FineCheckoutResponse, FineCheckoutState
 from app.schemas.pagination import PaginatedResponse
 from app.services.fine_payment_service import FinePaymentService
@@ -129,11 +134,21 @@ def list_fines(
     )
 
 
+@router.get("/{fine_id}/receipt", response_model=FineReceipt)
+def get_fine_receipt(
+    fine_id: UUID,
+    current_user: User = Depends(require_roles("STUDENT", "LIBRARIAN", "ADMIN")),
+    service: FineService = Depends(get_fine_service),
+) -> FineReceipt:
+    return service.get_receipt(fine_id, current_user)
+
+
 @router.post("/{fine_id}/pay", response_model=FineResponse)
 def mark_fine_paid(
     fine_id: UUID,
+    payload: FinePaymentRequest = FinePaymentRequest(),
     current_user: User = Depends(require_roles("ADMIN", "LIBRARIAN")),
     service: FineService = Depends(get_fine_service),
 ) -> FineResponse:
     """Mark a fine as paid."""
-    return service.mark_paid(fine_id, current_user)
+    return service.mark_paid(fine_id, current_user, payload.payment_method)

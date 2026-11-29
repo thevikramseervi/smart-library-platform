@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -34,6 +35,7 @@ class TransactionReturnRequest(BaseModel):
     book_copy_id: UUID | None = None
     inventory_code: str | None = Field(default=None, max_length=100)
     pay_fine: bool = False
+    payment_method: Literal["CASH", "DESK"] = "DESK"
 
     @model_validator(mode="after")
     def validate_identifier(self) -> "TransactionReturnRequest":

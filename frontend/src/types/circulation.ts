@@ -71,6 +71,7 @@ export interface TransactionReturnRequest {
   book_copy_id?: string;
   inventory_code?: string;
   pay_fine?: boolean;
+  payment_method?: "CASH" | "DESK";
 }
 
 export interface ReservationBookSummary {
@@ -114,7 +115,7 @@ export interface Fine {
   reason: string;
   paid: boolean;
   paid_at: string | null;
-  payment_method?: "ONLINE" | "DESK" | null;
+  payment_method?: "ONLINE" | "DESK" | "CASH" | "UPI" | null;
   created_at: string;
   is_accruing: boolean;
   is_capped: boolean;

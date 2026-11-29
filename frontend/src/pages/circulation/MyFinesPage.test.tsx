@@ -5,10 +5,11 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MyFinesPage } from "@/pages/circulation/MyFinesPage";
-import { getFineCheckout, listMyFines, startFineCheckout } from "@/services/circulation";
+import { getFineCheckout, getFineReceipt, listMyFines, startFineCheckout } from "@/services/circulation";
 
 vi.mock("@/services/circulation", () => ({
   listMyFines: vi.fn(),
+  getFineReceipt: vi.fn(),
   getFineCheckout: vi.fn().mockResolvedValue({ mode: "off", checkout: null }),
   startFineCheckout: vi.fn(),
   cancelFineCheckout: vi.fn(),
@@ -143,6 +144,32 @@ describe("MyFinesPage", () => {
     expect(screen.queryByRole("region", { name: "Payable fines" })).not.toBeInTheDocument();
     expect(within(summary).getByText("₹762.75")).toBeInTheDocument();
 
+    queryClient.clear();
+  });
+
+  it("shows the details of a paid receipt", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getFineReceipt).mockResolvedValue({
+      student_name: "Student Reader",
+      paid_at: "2026-09-10T12:00:00Z",
+      payment_method: "UPI",
+      reference: "pay_Test1",
+      total: "50.00",
+      items: [{ book_title: "Paid Book", inventory_code: "INV-2", reason: "Overdue return", amount: "50.00" }],
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter><MyFinesPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole("tab", { name: "Paid" }));
+    const table = screen.getByRole("region", { name: "Paid fines" });
+    await user.click(within(table).getByRole("button", { name: "View receipt" }));
+    const dialog = await screen.findByRole("dialog", { name: "Payment receipt" });
+    expect(await within(dialog).findByText("pay_Test1")).toBeInTheDocument();
+    expect(within(dialog).getByText("UPI")).toBeInTheDocument();
+    expect(within(dialog).getByText("Total paid")).toBeInTheDocument();
     queryClient.clear();
   });
 

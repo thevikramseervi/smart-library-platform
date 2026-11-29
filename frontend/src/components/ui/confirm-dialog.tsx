@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +21,8 @@ interface ConfirmDialogProps {
   pending?: boolean;
   errorMessage?: string | null;
   onConfirm: () => void;
+  children?: ReactNode;
+  confirmDisabled?: boolean;
 }
 
 /**
@@ -36,6 +40,8 @@ export function ConfirmDialog({
   pending = false,
   errorMessage,
   onConfirm,
+  children,
+  confirmDisabled = false,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -44,6 +50,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         {errorMessage ? <p role="alert" className="text-sm text-destructive">{errorMessage}</p> : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
@@ -51,7 +58,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             onClick={onConfirm}
           >
             {pending ? "Working..." : confirmLabel}

@@ -228,7 +228,11 @@ def test_return_can_atomically_record_fine_payment(
     returned = client.post(
         "/api/v1/transactions/return",
         headers=headers,
-        json={"book_copy_id": catalog_book_with_copy["copy_id"], "pay_fine": True},
+        json={
+            "book_copy_id": catalog_book_with_copy["copy_id"],
+            "pay_fine": True,
+            "payment_method": "CASH",
+        },
     )
     assert returned.status_code == 200
 
@@ -241,3 +245,4 @@ def test_return_can_atomically_record_fine_payment(
         item for item in fines.json()["items"] if item["transaction_id"] == issue.json()["id"]
     )
     assert fine["paid"] is True
+    assert fine["payment_method"] == "CASH"

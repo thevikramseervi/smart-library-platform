@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QueryErrorState } from "@/components/ui/query-error-state";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { QrCodeScanner } from "@/components/circulation/QrCodeScanner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { appToast } from "@/lib/toast";
@@ -72,6 +73,7 @@ export function ActiveLoansPage() {
   const filter: LoansFilter = searchParams.get("filter") === "overdue" ? "overdue" : "all";
   const [pendingLoss, setPendingLoss] = useState<Transaction | null>(null);
   const [pendingReturn, setPendingReturn] = useState<Transaction | null>(null);
+  const [returnPaymentMethod, setReturnPaymentMethod] = useState<"CASH" | "DESK" | "">("");
   const [queueNotice, setQueueNotice] = useState<ReturnQueueNotice | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [queueLookupWarning, setQueueLookupWarning] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function ActiveLoansPage() {
 
   const returnMutation = useMutation({
     mutationFn: ({ bookCopyId, payFine }: { bookCopyId: string; payFine: boolean }) =>
-      returnBook({ book_copy_id: bookCopyId, ...(payFine ? { pay_fine: true } : {}) }),
+      returnBook({ book_copy_id: bookCopyId, ...(payFine && returnPaymentMethod ? { pay_fine: true, payment_method: returnPaymentMethod } : {}) }),
     onMutate: () => {
       setErrorMessage(null);
       setQueueLookupWarning(null);
@@ -111,6 +113,7 @@ export function ActiveLoansPage() {
       appToast.returned(`Returned ${transaction.book_copy.book.title}.${fineText}`);
       setErrorMessage(null);
       setPendingReturn(null);
+      setReturnPaymentMethod("");
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["circulation", "copies"] });
       queryClient.invalidateQueries({ queryKey: ["fines"] });
@@ -341,7 +344,7 @@ export function ActiveLoansPage() {
       ) : null}
 
       <Dialog open={pendingReturn !== null} onOpenChange={(open) => {
-        if (!open) setPendingReturn(null);
+        if (!open) { setPendingReturn(null); setReturnPaymentMethod(""); }
       }}>
         <DialogContent>
           <DialogHeader>
@@ -378,6 +381,23 @@ export function ActiveLoansPage() {
               ) : null}
             </dl>
           ) : null}
+          {pendingReturn?.is_overdue && pendingReturn.fine_amount ? (
+            <div className="space-y-2">
+              <Label htmlFor="return-payment-method">Payment method if paid now</Label>
+              <Select
+                value={returnPaymentMethod}
+                onValueChange={(value) => setReturnPaymentMethod(value as "CASH" | "DESK")}
+              >
+                <SelectTrigger id="return-payment-method">
+                  <SelectValue placeholder="Select payment method" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CASH">Cash</SelectItem>
+                  <SelectItem value="DESK">Other desk payment</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
             <Button className="w-full" variant="outline" onClick={() => setPendingReturn(null)}>
               Cancel
@@ -397,7 +417,7 @@ export function ActiveLoansPage() {
                 </Button>
                 <Button
                   className="w-full"
-                  disabled={returnMutation.isPending}
+                  disabled={returnMutation.isPending || !returnPaymentMethod}
                   onClick={() => pendingReturn && returnMutation.mutate({
                     bookCopyId: pendingReturn.book_copy_id,
                     payFine: true,

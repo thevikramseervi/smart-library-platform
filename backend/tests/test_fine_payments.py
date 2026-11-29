@@ -26,6 +26,7 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     monkeypatch: MonkeyPatch,
     catalog_book_with_copy: dict,
     student_token: str,
+    student2_token: str,
     librarian_token: str,
 ) -> None:
     monkeypatch.setattr(settings, "RAZORPAY_MODE", "test")
@@ -78,6 +79,11 @@ def test_checkout_pays_only_the_selected_finalized_charges(
         elif method == "POST":
             assert path == f"payment_links/{remote['id']}/cancel"
             remote["status"] = "cancelled"
+        elif path.startswith("payments/"):
+            return {
+                "id": path.split("/")[-1], "status": "captured",
+                "amount": remote["amount"], "currency": "INR", "method": "upi",
+            }
         else:
             assert path == f"payment_links/{remote['id']}"
         return dict(remote)
@@ -136,6 +142,16 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     assert confirmed["checkout_url"] is None
     db_session.expire_all()
     assert [db_session.get(Fine, fine_id).paid for fine_id in fines] == [True, True, False]
+    assert db_session.get(Fine, fines[0]).payment_method == "UPI"
+    receipt = client.get(f"/api/v1/fines/{fines[0]}/receipt", headers=student)
+    assert receipt.status_code == 200
+    assert receipt.json()["reference"] == "pay_Test1"
+    assert Decimal(receipt.json()["total"]) == Decimal("70.25")
+    assert len(receipt.json()["items"]) == 2
+    other_student = {"Authorization": f"Bearer {student2_token}"}
+    assert client.get(f"/api/v1/fines/{fines[0]}/receipt", headers=other_student).status_code == 404
+    assert client.get(f"/api/v1/fines/{fines[0]}/receipt", headers=staff).status_code == 200
+    assert client.get(f"/api/v1/fines/{fines[2]}/receipt", headers=student).status_code == 404
 
     remaining = client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[2]]})
     assert remaining.status_code == 200
@@ -143,4 +159,14 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
     assert not db_session.get(Fine, fines[2]).paid
-    assert client.post(f"/api/v1/fines/{fines[2]}/pay", headers=staff).status_code == 200
+    cash = client.post(
+        f"/api/v1/fines/{fines[2]}/pay",
+        headers=staff,
+        json={"payment_method": "CASH"},
+    )
+    assert cash.status_code == 200
+    assert cash.json()["payment_method"] == "CASH"
+    receipt = client.get(f"/api/v1/fines/{fines[2]}/receipt", headers=student)
+    assert receipt.status_code == 200
+    assert receipt.json()["payment_method"] == "CASH"
+    assert receipt.json()["reference"] is None

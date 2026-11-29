@@ -1,6 +1,6 @@
 # Smart Library Platform - Database Design
 
-**Implementation snapshot:** 2026-11-29 (Alembic head `028_fine_payment_method`)
+**Implementation snapshot:** 2026-11-29 (Alembic head `029_cash_payment_method`)
 
 ## Overview
 
@@ -79,6 +79,7 @@ Tables and changes created by Alembic migrations `001` through `025`.
 | `026_lost_loans` | Adds lost-loan status and dates, replacement charges, and loss notifications |
 | `027_fine_payments` | Adds online checkout attempts and their selected fines |
 | `028_fine_payment_method` | Records online and desk payment channels |
+| `029_cash_payment_method` | Allows verified UPI and staff-recorded cash payment methods |
 
 Migration `014` aligns the copy and rating indexes with SQLAlchemy metadata.
 Migration `014` removed the duplicate fines index introduced in `007`. Migration `026` replaces the original fine uniqueness constraint with uniqueness on `(transaction_id, kind)`.
@@ -370,7 +371,7 @@ Migration `027_fine_payments` adds both tables.
 
 - `fine_payments` stores the student, total in paise, mode (`test` or `live`), status (`pending`, `paid`, `cancelled`, or `expired`), provider link and payment IDs, checkout URL, and timestamps. A partial unique index allows at most one pending checkout per student.
 - `fine_payment_items` stores each selected fine and its amount in paise. The primary key is `(payment_id, fine_id)`. A confirmed checkout marks its selected fines paid together.
-- Fine records store the payment channel as `ONLINE` or `DESK`. Historical confirmed online checkouts are backfilled; other older payments retain a null method. The channel does not identify the specific instrument used.
+- Fine records store `UPI` when Razorpay confirms it, `ONLINE` for other or unverified online methods, `CASH` for cash recorded by staff, or `DESK` for other desk payments. Historical confirmed online checkouts are backfilled as `ONLINE`; other older payments retain a null method.
 
 ## circulation_policies
 

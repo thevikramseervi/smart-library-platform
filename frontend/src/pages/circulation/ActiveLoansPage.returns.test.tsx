@@ -183,9 +183,11 @@ describe("ActiveLoansPage return workflow", () => {
     fireEvent.click(within(table).getByRole("button", { name: "Return" }));
     expect(await screen.findByText("Unpaid overdue fine")).toBeInTheDocument();
     expect(screen.getByText(/current accrued amount/i)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Payment method if paid now" }), { key: "ArrowDown" });
+    fireEvent.keyDown(await screen.findByRole("option", { name: "Cash" }), { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Return & record payment" }));
     await waitFor(() => {
-      expect(returnBook).toHaveBeenCalledWith({ book_copy_id: "copy-1", pay_fine: true });
+      expect(returnBook).toHaveBeenCalledWith({ book_copy_id: "copy-1", pay_fine: true, payment_method: "CASH" });
     });
 
     queryClient.clear();

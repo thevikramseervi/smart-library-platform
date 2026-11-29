@@ -1336,9 +1336,16 @@ Cancelled or expired checkouts release the charges for a new payment.
 `POST /api/v1/fines/payments/webhook` verifies Razorpay's signature and
 rechecks status directly with the provider. A verified full capture marks
 the selected charges paid in one transaction. Duplicate callbacks leave the
-settled charges unchanged. Fine responses include `paid` and `paid_at`. The nullable `payment_method` is `ONLINE` or `DESK`. Older payments without a known channel remain null.
+settled charges unchanged. Fine responses include `paid` and `paid_at`. The nullable `payment_method` is `UPI`, `ONLINE`, `CASH`, or `DESK`. UPI is recorded when verified with Razorpay. Older payments without a known channel remain null.
 
 ---
+
+## Payment Receipt
+
+`GET /api/v1/fines/{id}/receipt` returns a paid charge's student, payment date,
+method, total, and item details. For an online checkout it includes all charges in
+that checkout and the Razorpay payment ID. Students can access only their own
+receipts. Staff can access receipts for any student.
 
 ## Mark Fine Paid
 
@@ -1351,6 +1358,10 @@ Access:
 ```text
 Librarian, Admin
 ```
+
+An optional JSON body accepts `payment_method` as `CASH` or `DESK`.
+Older clients without a body record a desk payment. The return endpoint accepts
+the same field when `pay_fine` is true.
 
 Business rules:
 

@@ -27,13 +27,16 @@ import {
   PaginationControls,
 } from "@/pages/circulation/components/CirculationShared";
 import { listFines, listStudentFineBalances, markFinePaid } from "@/services/circulation";
+import { FineReceiptDialog } from "@/pages/circulation/components/FineReceiptDialog";
 import type { Fine, PaginatedResponse, StudentFineBalance } from "@/types/circulation";
 
 export function StaffFinesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [payError, setPayError] = useState<string | null>(null);
+  const [receiptFine, setReceiptFine] = useState<Fine | null>(null);
   const [fineToPay, setFineToPay] = useState<Fine | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "DESK" | "">("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "unpaid" | "paid">("all");
   const [view, setView] = useState<"records" | "students">("records");
@@ -66,6 +69,7 @@ export function StaffFinesPage() {
       appToast.paid();
       setPayError(null);
       setFineToPay(null);
+      setPaymentMethod("");
       queryClient.invalidateQueries({ queryKey: ["fines"] });
       queryClient.invalidateQueries({ queryKey: ["fine-student-balances"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -176,7 +180,9 @@ export function StaffFinesPage() {
                       },
                     ]}
                     action={
-                      !fine.paid && !fine.is_accruing && !fine.payment_pending ? (
+                      fine.paid ? (
+                        <Button variant="outline" size="sm" onClick={() => setReceiptFine(fine)}>View receipt</Button>
+                      ) : !fine.is_accruing && !fine.payment_pending ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -242,7 +248,9 @@ export function StaffFinesPage() {
                         ) : null}
                       </td>
                       <td className="px-4 py-3">
-                        {!fine.paid && !fine.is_accruing && !fine.payment_pending ? (
+                        {fine.paid ? (
+                          <Button variant="outline" size="sm" onClick={() => setReceiptFine(fine)}>View receipt</Button>
+                        ) : !fine.is_accruing && !fine.payment_pending ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -334,10 +342,11 @@ export function StaffFinesPage() {
           />
         </TabsContent>
       </Tabs>
+      <FineReceiptDialog fine={receiptFine} onClose={() => setReceiptFine(null)} />
       <ConfirmDialog
         open={fineToPay !== null}
         onOpenChange={(open) => {
-          if (!open && !payMutation.isPending) setFineToPay(null);
+          if (!open && !payMutation.isPending) { setFineToPay(null); setPaymentMethod(""); }
         }}
         title="Record fine payment?"
         description={
@@ -347,10 +356,21 @@ export function StaffFinesPage() {
         }
         confirmLabel="Confirm payment received"
         pending={payMutation.isPending}
+        confirmDisabled={!paymentMethod}
         onConfirm={() => {
-          if (fineToPay) payMutation.mutate(fineToPay.id);
+          if (fineToPay && paymentMethod) payMutation.mutate({ id: fineToPay.id, method: paymentMethod });
         }}
-      />
+      >
+      {fineToPay ? (
+        <div className="space-y-2">
+          <Label htmlFor="payment-method">Payment method for {fineToPay.book_title}</Label>
+          <Select value={paymentMethod} onValueChange={(value) => setPaymentMethod(value as "CASH" | "DESK")}>
+            <SelectTrigger id="payment-method"><SelectValue placeholder="Select payment method" /></SelectTrigger>
+            <SelectContent><SelectItem value="CASH">Cash</SelectItem><SelectItem value="DESK">Other desk payment</SelectItem></SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      </ConfirmDialog>
     </section>
   );
 }

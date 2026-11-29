@@ -20,7 +20,7 @@ Route guards control navigation for user experience; backend role checks are
 authoritative. In **Circulation → My Fines**, students can distinguish charges
 payable now from balances still accruing on overdue loans. The **Paid** tab shows
 paid charges, payment dates, and the total paid to date. Students can select
-finalized charges for Razorpay checkout when the backend enables it. Paid rows show whether payment was online or recorded at the desk, when known.
+finalized charges for Razorpay checkout when the backend enables it. Paid rows show the payment method when known and link to a receipt.
 
 The books catalog includes optional semantic search. Staff return
 search is server-side and paginated.

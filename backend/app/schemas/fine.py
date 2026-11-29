@@ -2,9 +2,30 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
+
+
+class FinePaymentRequest(BaseModel):
+    payment_method: Literal["CASH", "DESK"] = "DESK"
+
+
+class ReceiptItem(BaseModel):
+    book_title: str
+    inventory_code: str
+    reason: str
+    amount: Decimal
+
+
+class FineReceipt(BaseModel):
+    student_name: str
+    paid_at: datetime | None
+    payment_method: str | None
+    reference: str | None
+    total: Decimal
+    items: list[ReceiptItem]
 
 
 class FineResponse(BaseModel):

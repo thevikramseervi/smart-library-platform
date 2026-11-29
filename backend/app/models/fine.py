@@ -36,7 +36,8 @@ class Fine(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UniqueConstraint("transaction_id", "kind", name="uq_fines_transaction_kind"),
         CheckConstraint("kind IN ('OVERDUE', 'REPLACEMENT')", name="ck_fines_kind"),
         CheckConstraint(
-            "payment_method IS NULL OR (paid AND payment_method IN ('ONLINE', 'DESK'))",
+            "payment_method IS NULL OR (paid AND payment_method IN "
+            "('ONLINE', 'DESK', 'CASH', 'UPI'))",
             name="ck_fines_payment_method",
         ),
     )

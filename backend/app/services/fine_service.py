@@ -5,17 +5,19 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.clock import utc_today
 from app.models.circulation_policy import CirculationPolicy
 from app.models.fine import Fine
+from app.models.fine_payment import FinePayment, FinePaymentItem
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User
 from app.repositories.circulation_policy_repository import CirculationPolicyRepository
 from app.repositories.fine_repository import FineRepository
 from app.repositories.transaction_repository import TransactionRepository
-from app.schemas.fine import FineResponse, StudentFineBalanceResponse
+from app.schemas.fine import FineReceipt, FineResponse, ReceiptItem, StudentFineBalanceResponse
 from app.schemas.pagination import PaginatedResponse
 from app.services.audit_log_service import AuditLogService
 from app.services.notification_service import NotificationService
@@ -117,6 +119,47 @@ class FineService:
             ),
         )
 
+    def get_receipt(self, fine_id: UUID, user: User) -> FineReceipt:
+        fine = self.repository.get_by_id(fine_id)
+        if fine is None or (user.role.name == "STUDENT" and fine.transaction.student_id != user.id):
+            raise HTTPException(status_code=404, detail="Payment not found")
+        if not fine.paid:
+            raise HTTPException(status_code=404, detail="Payment not found")
+        checkout = self.db.scalar(
+            select(FinePayment)
+            .join(FinePaymentItem, FinePaymentItem.payment_id == FinePayment.id)
+            .where(FinePaymentItem.fine_id == fine_id, FinePayment.status == "paid")
+        )
+        fines = [fine]
+        reference = None
+        if checkout:
+            ids = self.db.scalars(
+                select(FinePaymentItem.fine_id).where(FinePaymentItem.payment_id == checkout.id)
+            ).all()
+            fines = [
+                item for item in (self.repository.get_by_id(item_id) for item_id in ids) if item
+            ]
+            reference = checkout.provider_payment_id
+        return FineReceipt(
+            student_name=(
+                f"{fine.transaction.student.first_name} "
+                f"{fine.transaction.student.last_name}"
+            ),
+            paid_at=fine.paid_at,
+            payment_method=fine.payment_method,
+            reference=reference,
+            total=sum((item.amount for item in fines), Decimal("0")),
+            items=[
+                ReceiptItem(
+                    book_title=item.transaction.book_copy.book.title,
+                    inventory_code=item.transaction.book_copy.inventory_code,
+                    reason=item.reason,
+                    amount=item.amount,
+                )
+                for item in fines
+            ],
+        )
+
     def list_my_fines(self, student: User) -> list[FineResponse]:
         """Return fines for the authenticated student."""
         self.sync_open_overdue_fines(student.id)
@@ -162,7 +205,7 @@ class FineService:
         responses = [StudentFineBalanceResponse.model_validate(item) for item in items]
         return PaginatedResponse.create(responses, total, page, page_size)
 
-    def mark_paid(self, fine_id: UUID, paid_by: User) -> FineResponse:
+    def mark_paid(self, fine_id: UUID, paid_by: User, payment_method: str = "DESK") -> FineResponse:
         """Mark a fine as paid exactly once, even under concurrent requests."""
         if not self.repository.lock_for_payment(fine_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fine not found")
@@ -177,7 +220,7 @@ class FineService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail=("The overdue book must be returned or declared lost before payment"),
             )
-        updated_rows = self.repository.mark_paid_if_unpaid(fine_id)
+        updated_rows = self.repository.mark_paid_if_unpaid(fine_id, payment_method)
         if updated_rows is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fine not found")
         if updated_rows == 0:
@@ -204,6 +247,7 @@ class FineService:
                 f"was marked paid for {student.first_name} {student.last_name}"
             ),
             details={
+                "payment_method": payment_method,
                 "amount": str(fine.amount),
                 "book_title": fine.transaction.book_copy.book.title,
                 "inventory_code": fine.transaction.book_copy.inventory_code,
