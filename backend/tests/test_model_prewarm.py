@@ -1,7 +1,6 @@
 """Nonblocking semantic model prewarm behavior."""
 
 import asyncio
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -16,7 +15,7 @@ def test_concurrent_model_initialization_uses_one_instance(monkeypatch) -> None:
     model = object()
     factory = Mock(return_value=model)
     monkeypatch.setattr(provider, "_model_singleton", None)
-    monkeypatch.setitem(sys.modules, "fastembed", SimpleNamespace(TextEmbedding=factory))
+    monkeypatch.setattr(provider, "_create_embedding_model", factory)
     embedding_provider = provider.FastEmbedProvider("test-model")
 
     with ThreadPoolExecutor(max_workers=4) as executor:

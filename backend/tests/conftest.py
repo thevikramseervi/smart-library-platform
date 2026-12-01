@@ -81,7 +81,11 @@ def _seed_reference_data(db_session: Session) -> None:
 
 
 @pytest.fixture
-def client(_seed_reference_data: None, db_session: Session) -> Generator[TestClient, None, None]:
+def client(
+    _disable_background_model_prewarm: None,
+    _seed_reference_data: None,
+    db_session: Session,
+) -> Generator[TestClient, None, None]:
     """Provide a FastAPI test client backed by the isolated test session.
 
     Depends on the seeding fixture explicitly so reference data always exists

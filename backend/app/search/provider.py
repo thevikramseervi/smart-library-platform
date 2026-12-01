@@ -16,6 +16,13 @@ _model_lock = Lock()
 _provider_lock = Lock()
 
 
+def _create_embedding_model(model_name: str) -> object:
+    """Load the configured FastEmbed model."""
+    from fastembed import TextEmbedding
+
+    return TextEmbedding(model_name=model_name)
+
+
 class EmbeddingProvider(Protocol):
     """Anything that can turn texts into fixed-size vectors."""
 
@@ -45,11 +52,9 @@ class FastEmbedProvider:
             with _model_lock:
                 if self._model is None:
                     if _model_singleton is None:
-                        from fastembed import TextEmbedding
-
                         logger.info("Loading embedding model %s", self._model_name)
                         started = perf_counter()
-                        _model_singleton = TextEmbedding(model_name=self._model_name)
+                        _model_singleton = _create_embedding_model(model_name=self._model_name)
                         logger.info(
                             "Embedding model loaded in %.2f ms", (perf_counter() - started) * 1000
                         )

@@ -34,7 +34,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     email_worker_thread: Thread | None = None
     if settings.SEMANTIC_SEARCH_ENABLED and settings.SEMANTIC_SEARCH_PREWARM_ENABLED:
         Thread(target=_prewarm_embedding_model, name="embedding-prewarm", daemon=True).start()
-    if settings.EMAIL_PROVIDER == "resend":
+    if getattr(settings, "EMAIL_PROVIDER", "off") == "resend":
         from app.workers.email_worker import run as run_email_worker
 
         email_worker_thread = Thread(
