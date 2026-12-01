@@ -1,6 +1,6 @@
 # Smart Library Platform - Database Design
 
-**Implementation snapshot:** 2026-11-29 (Alembic head `030_online_payment_methods`)
+**Implementation snapshot:** 2026-12-01 (Alembic head `031_email_outbox`)
 
 ## Overview
 
@@ -45,7 +45,7 @@ Applied to: `users`, `books`, `authors`, `categories`, `publishers` (when delete
 
 # Implemented Schema
 
-Tables and changes created by Alembic migrations `001` through `025`.
+Tables and changes created by Alembic migrations `001` through `031`.
 
 ## Migration History
 
@@ -81,6 +81,7 @@ Tables and changes created by Alembic migrations `001` through `025`.
 | `028_fine_payment_method` | Records online and desk payment channels |
 | `029_cash_payment_method` | Allows verified UPI and staff-recorded cash payment methods |
 | `030_online_payment_methods` | Adds verified card and net banking methods |
+| `031_email_outbox` | Adds the durable, idempotent transactional email queue |
 
 Migration `014` aligns the copy and rating indexes with SQLAlchemy metadata.
 Migration `014` removed the duplicate fines index introduced in `007`. Migration `026` replaces the original fine uniqueness constraint with uniqueness on `(transaction_id, kind)`.
@@ -417,8 +418,38 @@ processing do not create duplicates.
 Indexes: `(user_id, created_at)`, `(user_id, read_at)`; UNIQUE `(user_id, event_key)`.
 Due-soon reminders are created on authenticated notification-center reads for
 student loans due today through three days ahead. Overdue alerts are created
-once per overdue loan on the same app-driven check. Neither uses a background
-scheduler.
+once per overdue loan on the same app-driven check. When transactional email is
+enabled, the email worker also performs a daily reminder sweep for all students.
+
+## email_outbox
+
+Added in migration `031_email_outbox`. Email jobs are inserted in the same
+database transaction as their corresponding in-app notification, so a failed
+business transaction cannot send an email without recording the event. The
+Resend provider is optional; when enabled, the API process starts a worker
+thread that claims and delivers queued messages.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| id | UUID | Primary key |
+| dedupe_key | VARCHAR(64) | UNIQUE idempotency key for a user/event |
+| recipient | VARCHAR(255) | Destination address |
+| subject | VARCHAR(255) | Email subject |
+| html_body / text_body | TEXT | HTML and plain-text versions |
+| status | VARCHAR(20) | `PENDING`, `SENDING`, `SENT`, or `FAILED` |
+| attempt_count | INTEGER | Delivery attempts |
+| available_at | TIMESTAMPTZ | Earliest retry/delivery time |
+| locked_until | TIMESTAMPTZ, nullable | Lease expiry for a claimed job |
+| sent_at | TIMESTAMPTZ, nullable | Successful delivery time |
+| provider_message_id | VARCHAR(255), nullable | Resend message ID |
+| last_error | TEXT, nullable | Most recent delivery error |
+| metadata | JSONB | Event type and small delivery context |
+| created_at / updated_at | TIMESTAMPTZ | Standard timestamps |
+
+Indexes: UNIQUE `dedupe_key`; check constraint on `status`; delivery index on
+`(status, available_at, created_at)`. Temporary provider errors are retried
+with increasing delays; permanent errors or exhausted retries are marked
+`FAILED` for diagnosis.
 
 ## audit_logs
 

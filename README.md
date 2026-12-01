@@ -2,14 +2,14 @@
 
 An AI-powered, cloud-based Library Management System built as a final-year engineering project.
 
-This README describes the **current implementation**. Physical catalog, circulation, reservations, fines, ratings and written reviews, student book recommendations, semantic book search, in-app notifications, QR-based copy labels and student library cards, private digital PDFs, admin circulation reports, and audit history for catalog, inventory, reference data, departments, users, circulation, reservations, fines, and policy actions are implemented. Staff can scan copy QR codes on issue/return pages and scan a student's library-card QR while issuing a book. Broader analytics remain future work.
+This README describes the **current implementation**. Physical catalog, circulation, reservations, fines, ratings and written reviews, student book recommendations, semantic book search, in-app notifications, optional transactional email, QR-based copy labels and student library cards, private digital PDFs, admin circulation reports, and audit history for catalog, inventory, reference data, departments, users, circulation, reservations, fines, and policy actions are implemented. Staff can scan copy QR codes on issue/return pages and scan a student's library-card QR while issuing a book. Broader analytics remain future work.
 
 Backend responses include request timing information for diagnosing API latency;
 recommendation and semantic-search endpoints also report processing-stage
 timings. See the backend README and API reference for what these measurements
 include and how to inspect them.
 
-**Documentation snapshot:** 2026-11-29. See the sprint reports for dated
+**Documentation snapshot:** 2026-12-01. See the sprint reports for dated
 delivery history; their old test counts and limitations are not current status.
 
 ---
@@ -46,6 +46,7 @@ Smart Library Platform is a web application for managing a library catalog, phys
 | **Analytics & Reports** | Admin-only date-filtered circulation and reservation totals/trends, return performance, overdue aging, unpaid fine balance, reservation wait, popular books/categories, department participation, current inventory pressure/utilization, and CSV export |
 | **Audit Log** | Admin-only, read-only history for catalog, digital PDF, inventory, reference-data, department, and user changes; book issue, return, renewal, and loss; reservation creation/cancellation/expiry/fulfillment; fine recording/payment; and circulation policy changes |
 | **In-app Notifications** | User-scoped confirmations for book issues, returns, losses, and fine payments, plus alerts for reservation-ready copies, due-soon or overdue loans, and recorded fines |
+| **Transactional Email** | Optional Resend delivery through a database-backed outbox; the API starts its email worker when configured, and due/overdue reminders are swept daily |
 | **Ratings & Reviews** | Students rate each book once (1–5) and can add, edit, or remove an optional written review; authenticated users can see the average and recent reviews on book detail pages |
 | **Recommendations** | Student dashboard shows a diverse set of available, unseen titles based on positive ratings, saved likes, borrowing history, library popularity, and community ratings; it displays six at a time with in-place browsing, using indexed semantic similarity and non-semantic fallbacks when available |
 | **Semantic Search** | `GET /books/search` natural-language ranking via FastEmbed (`BAAI/bge-small-en-v1.5`) + pgvector; book creates/edits and searchable author/category/publisher renames or soft deletions queue affected books for background reindexing, with admin status/retry/full rebuild and an offline reindex command |

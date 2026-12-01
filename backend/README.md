@@ -161,11 +161,11 @@ Ensure `CORS_ORIGINS` in `.env` includes your frontend origin (default `http://l
 
 Transactional email is off by default. After setting the Resend environment
 values described in [`deployment.md`](../docs/deployment.md#configuration-notes-for-implemented-and-future-features)
-and applying migrations, run the worker in a separate terminal:
-
-```bash
-uv run python -m app.workers.email_worker
-```
+and applying migrations, the API starts the email worker automatically. The
+worker shares the API service lifecycle; on a free web service it cannot send
+while the hosting platform has spun the service down. The standalone worker
+module is an internal implementation detail, not a second service to configure
+alongside the API.
 
 Each HTTP response includes a `Server-Timing: app;dur=...` header in milliseconds.
 This measures backend processing until response headers are ready; it does not include

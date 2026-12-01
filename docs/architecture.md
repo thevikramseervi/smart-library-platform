@@ -8,7 +8,7 @@ Smart Library Platform is a cloud-based Library Management System developed as a
 
 The current implementation manages physical books, catalog metadata, circulation, reservations, fines, ratings, semantic search, admin user/department management, and role-based dashboards.
 
-Staff QR label printing and issue/return scanning are implemented. Students have library-card QR codes generated from their student codes; staff can scan these on the Issue Book page to find/select the student, with normal review and issue confirmation still required. Staff can attach one private PDF to a catalog title during book creation or from book details; authenticated users can open or download it when Cloudflare R2 is configured. Admin circulation reports and audit history for catalog and digital resources, copies, reference data, departments, user administration, circulation, reservation lifecycle, fines, and circulation policy changes are implemented; broader analytics remain future work. Semantic book search, ratings and reviews, student recommendations with saved feedback, and in-app circulation notifications are implemented. Optional transactional email delivery uses a database outbox and a separate worker when Resend is configured.
+Staff QR label printing and issue/return scanning are implemented. Students have library-card QR codes generated from their student codes; staff can scan these on the Issue Book page to find/select the student, with normal review and issue confirmation still required. Staff can attach one private PDF to a catalog title during book creation or from book details; authenticated users can open or download it when Cloudflare R2 is configured. Admin circulation reports and audit history for catalog and digital resources, copies, reference data, departments, user administration, circulation, reservation lifecycle, fines, and circulation policy changes are implemented; broader analytics remain future work. Semantic book search, ratings and reviews, student recommendations with saved feedback, and in-app circulation notifications are implemented. Optional transactional email delivery uses a database outbox and a background thread in the API service when Resend is configured.
 
 ---
 
@@ -384,9 +384,10 @@ Persistent, user-scoped in-app alerts for issued and returned books, due-soon
 and overdue loans, reservation-ready copies, recorded book losses, overdue fines, and fine payments.
 The notification center supports unread counts and read state.
 Due and overdue reminders are generated when the authenticated user opens the
-app. When configured, the email worker also generates these reminders daily and
-sends transactional messages from a database-backed outbox. Email uses Resend
-and remains disabled until the provider, sender domain, and worker are configured.
+app. When configured, a background thread in the API service also generates
+these reminders daily and sends transactional messages from a database-backed
+outbox. Email uses Resend and remains disabled until the provider and sender
+domain are configured.
 
 ### Broader Analytics (Future)
 

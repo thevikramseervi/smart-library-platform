@@ -1726,7 +1726,7 @@ GET /api/v1/notifications
 Returns up to 50 newest notifications and the current unread count. For
 students, this also creates one reminder per active loan due today through the
 next three days, or one overdue alert per past-due active loan. Alerts are
-generated when the app is opened. When the optional email worker is configured,
+generated when the app is opened. When transactional email is configured,
 it also creates these reminders daily and sends transactional emails for
 circulation and fine notifications through the database-backed outbox. Email
 remains disabled unless `EMAIL_PROVIDER=resend` and the provider settings are

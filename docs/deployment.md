@@ -103,7 +103,11 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT
 4. Start command: `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 5. Add environment variables (see below).
 6. Apply the [database migrations](#2-run-migrations) to the Neon database used by this service before deploying code that depends on them.
-7. For transactional email, add a separate **Background Worker** using the same repository and `backend` root directory. Use build command `uv sync --frozen` and start command `uv run python -m app.workers.email_worker`. Give it the same `DATABASE_URL` and email environment variables as the web service. Keep one worker instance; database leases and deduplication protect retries and overlapping jobs.
+7. For transactional email, configure the email environment variables on this
+   Web Service. When `EMAIL_PROVIDER=resend`, the backend starts its email-outbox
+   worker as a background thread, so a separate Render Background Worker is not
+   required. The database outbox preserves queued messages across restarts; on a
+   free web service, email delivery pauses while Render has spun the service down.
 
 ### Railway / Fly.io
 
@@ -180,7 +184,7 @@ Same pattern: install with `uv sync`, migrate on deploy, start Uvicorn on `$PORT
 ## Post-Deploy Checklist
 
 - [ ] `DATABASE_URL` set with `sslmode=require` (Neon)
-- [ ] `uv run alembic upgrade head` succeeded (current repository head: `030_online_payment_methods`; use `alembic heads` to verify the checked-out revision)
+- [ ] `uv run alembic upgrade head` succeeded (current repository head: `031_email_outbox`; use `alembic heads` to verify the checked-out revision)
 - [ ] `JWT_SECRET_KEY` is a strong unique value — the server **refuses to start** on known defaults or secrets under 32 characters
 - [ ] `CORS_ORIGINS` includes the exact Vercel frontend URL (scheme + host, no trailing slash)
 - [ ] `VITE_API_BASE_URL` points to the deployed backend `/api/v1`
@@ -236,8 +240,9 @@ Returns `200` with `status: ok` when the database is reachable; `503` when degra
 
 ## Optional Online Fine Payments
 
-Apply migrations through `030_online_payment_methods` to the database the deployed
-backend uses. A Render backend connected to Neon uses that Neon database.
+Apply all migrations through the current repository head (`031_email_outbox`)
+to the database the deployed backend uses. A Render backend connected to Neon
+uses that Neon database.
 Checkout is off by default (`RAZORPAY_MODE=off`).
 
 ### Test setup
@@ -299,7 +304,7 @@ Features may require additional configuration:
 In-app notifications use the application database and need no external service.
 Transactional email uses a database outbox and the Resend API. It is disabled
 until configured. Verify a sending domain with Resend, then set these values on
-both the Render web service and the background worker:
+the Render Web Service:
 
 | Variable | Value |
 |---------|-------|
@@ -310,15 +315,18 @@ both the Render web service and the background worker:
 | `EMAIL_WORKER_POLL_SECONDS` | Optional; defaults to `15` |
 | `EMAIL_WORKER_MAX_ATTEMPTS` | Optional; defaults to `8` |
 
-Apply Alembic head before starting the worker. Keep `EMAIL_PROVIDER=off` until
-the outbox migration, verified sender domain, and worker are all ready. The
-worker sends transactional messages for circulation and fine notifications,
-and schedules due/overdue reminders. It retries temporary failures and uses a
-stable provider idempotency key. Failed jobs remain in the database for
-diagnosis; credentials are never stored in email rows or exposed to the
-frontend. For local development, run the same worker in a separate terminal
-after setting the environment values. Never put the Resend key in frontend
-environment variables.
+Apply Alembic head before setting `EMAIL_PROVIDER=resend`. The backend starts
+the worker automatically when Resend is configured. It sends transactional
+messages for circulation and fine notifications, and schedules due/overdue
+reminders. It retries temporary failures and uses a stable provider idempotency
+key. Failed jobs remain in the database for diagnosis; credentials are never
+stored in email rows or exposed to the frontend. For local development, the API
+also starts the worker when these values are set. Never put the Resend key in
+frontend environment variables.
+
+Recipients must have real, deliverable email addresses. Seed/demo addresses such
+as `student@library.local` are placeholders and cannot receive email; use an
+account with an address you control when verifying delivery.
 
 See [`architecture.md`](architecture.md) for the current module overview and
 remaining planned modules.

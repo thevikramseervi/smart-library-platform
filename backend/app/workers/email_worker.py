@@ -6,6 +6,7 @@ import logging
 import time
 from dataclasses import dataclass
 from datetime import timedelta
+from threading import Event
 from uuid import UUID
 
 from app.core.clock import utc_now
@@ -119,14 +120,14 @@ def create_due_reminders() -> int:
         return NotificationService(db).create_due_reminders_for_all_students()
 
 
-def run() -> None:
-    """Run until stopped by the process manager."""
+def run(stop_event: Event | None = None) -> None:
+    """Poll the outbox until stopped by the process manager or app shutdown."""
     if settings.EMAIL_PROVIDER != "resend":
         raise RuntimeError("Set EMAIL_PROVIDER=resend before starting the email worker")
     setup_logging()
     logger.info("Email worker started")
     next_reminder_run = 0.0
-    while True:
+    while stop_event is None or not stop_event.is_set():
         now = time.monotonic()
         if now >= next_reminder_run:
             try:
@@ -143,7 +144,11 @@ def run() -> None:
             logger.exception("Email outbox poll failed")
             processed = False
         if not processed:
-            time.sleep(max(1, settings.EMAIL_WORKER_POLL_SECONDS))
+            wait_seconds = max(1, settings.EMAIL_WORKER_POLL_SECONDS)
+            if stop_event is None:
+                time.sleep(wait_seconds)
+            else:
+                stop_event.wait(wait_seconds)
 
 
 if __name__ == "__main__":
