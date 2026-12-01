@@ -19,6 +19,7 @@ from app.models import (  # noqa: F401
     CirculationPolicy,
     Department,
     DigitalResource,
+    EmailOutbox,
     Fine,
     Language,
     Notification,

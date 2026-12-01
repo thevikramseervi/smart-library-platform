@@ -19,8 +19,18 @@ and query-cache state. Password changes and resets revoke all previous tokens.
 Route guards control navigation for user experience; backend role checks are
 authoritative. In **Circulation → My Fines**, students can distinguish charges
 payable now from balances still accruing on overdue loans. The **Paid** tab shows
-paid charges, payment dates, and the total paid to date. Students can select
-finalized charges for Razorpay checkout when the backend enables it. Paid rows show the payment method when known and link to a receipt.
+paid charges, newest payment first, and the total paid to date. Students can
+select finalized charges for Razorpay checkout when the backend enables it.
+Paid rows show the payment method when known and link to a receipt. Students
+and staff can download receipt details as a PDF; the receipt displays the
+recorded payment date and time in the viewer's local time zone.
+
+In **Circulation → Fines → Online payments**, admins and librarians can search
+checkout records, filter by status and UTC date range, view selected charges
+and Razorpay IDs, and recheck pending payments. The date filter can use checkout
+creation time or recorded payment time. Summary cards count pending payments,
+pending checkouts past expiry, and payments recorded today (UTC), across both
+test and live modes. A recheck is available only in the configured payment mode.
 
 The books catalog includes optional semantic search. Staff return
 search is server-side and paginated.

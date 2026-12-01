@@ -11,6 +11,7 @@ from app.models.category import Category
 from app.models.circulation_policy import CirculationPolicy
 from app.models.department import Department
 from app.models.digital_resource import DigitalResource
+from app.models.email_outbox import EmailOutbox
 from app.models.fine import Fine
 from app.models.fine_payment import FinePayment, FinePaymentItem
 from app.models.language import Language
@@ -38,6 +39,7 @@ __all__ = [
     "CirculationPolicy",
     "Department",
     "DigitalResource",
+    "EmailOutbox",
     "Fine",
     "FinePayment",
     "FinePaymentItem",

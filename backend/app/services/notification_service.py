@@ -8,12 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.clock import utc_today
+from app.core.config import settings
 from app.models.book import Book
 from app.models.book_copy import BookCopy
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User
 from app.repositories.notification_repository import NotificationRepository
 from app.schemas.notification import NotificationCenterResponse, NotificationResponse
+from app.services.email_delivery_service import queue_notification_email
 
 
 class NotificationService:
@@ -32,6 +34,7 @@ class NotificationService:
         title: str,
         message: str,
         link: str | None,
+        user: User | None = None,
     ) -> None:
         """Add an idempotent notification to the caller's transaction."""
         self.repository.create_once(
@@ -42,6 +45,58 @@ class NotificationService:
             message=message,
             link=link,
         )
+        if settings.EMAIL_PROVIDER != "off":
+            queue_notification_email(
+                self.db,
+                user=user or self.db.get(User, user_id),
+                user_id=user_id,
+                event_key=event_key,
+                notification_type=notification_type,
+                title=title,
+                message=message,
+                link=link,
+            )
+
+    def create_due_reminders_for_all_students(self) -> int:
+        """Persist due/overdue reminders on a schedule, not only when users open the app."""
+        today = utc_today()
+        last_reminder_day = today + timedelta(days=3)
+        statement = (
+            select(Transaction.id, Transaction.student_id, Transaction.due_at, Book.title, User)
+            .join(BookCopy, Transaction.book_copy_id == BookCopy.id)
+            .join(Book, BookCopy.book_id == Book.id)
+            .join(User, Transaction.student_id == User.id)
+            .where(
+                Transaction.status == TransactionStatus.ISSUED,
+                Transaction.due_at <= last_reminder_day,
+                User.is_active.is_(True),
+                User.deleted_at.is_(None),
+            )
+        )
+        count = 0
+        for transaction_id, student_id, due_at, book_title, student in self.db.execute(statement):
+            overdue = due_at < today
+            self.create_once(
+                user_id=student_id,
+                event_key=(
+                    f"loan-overdue:{transaction_id}:{due_at.isoformat()}"
+                    if overdue
+                    else f"loan-due:{transaction_id}:{due_at.isoformat()}"
+                ),
+                notification_type="LOAN_OVERDUE" if overdue else "DUE_SOON",
+                title="Book overdue" if overdue else "Book due soon",
+                message=(
+                    f"{book_title} is past its due date. Return it soon; "
+                    "check My Loans for the current overdue days and fine balance."
+                    if overdue
+                    else f"{book_title} is due on {due_at.strftime('%d %b %Y')}."
+                ),
+                link="/circulation/my-loans",
+                user=student,
+            )
+            count += 1
+        self.db.commit()
+        return count
 
     def mark_due_reminders_read(self, user_id: UUID, transaction_id: UUID) -> None:
         """Retire a due reminder when the loan's due date is extended."""

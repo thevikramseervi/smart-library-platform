@@ -103,6 +103,7 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT
 4. Start command: `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 5. Add environment variables (see below).
 6. Apply the [database migrations](#2-run-migrations) to the Neon database used by this service before deploying code that depends on them.
+7. For transactional email, add a separate **Background Worker** using the same repository and `backend` root directory. Use build command `uv sync --frozen` and start command `uv run python -m app.workers.email_worker`. Give it the same `DATABASE_URL` and email environment variables as the web service. Keep one worker instance; database leases and deduplication protect retries and overlapping jobs.
 
 ### Railway / Fly.io
 
@@ -296,6 +297,29 @@ Features may require additional configuration:
 | Semantic search | Already implemented. PostgreSQL must support pgvector; build embeddings with the reindex command. Keyword search is used if no index is available or semantic inference fails. |
 
 In-app notifications use the application database and need no external service.
+Transactional email uses a database outbox and the Resend API. It is disabled
+until configured. Verify a sending domain with Resend, then set these values on
+both the Render web service and the background worker:
+
+| Variable | Value |
+|---------|-------|
+| `EMAIL_PROVIDER` | `resend` |
+| `RESEND_API_KEY` | Private Resend API key; backend only |
+| `EMAIL_FROM` | Sender such as `Smart Library <notices@your-verified-domain>` |
+| `EMAIL_FRONTEND_URL` | Public frontend origin, e.g. `https://library.vikramseervi.com` |
+| `EMAIL_WORKER_POLL_SECONDS` | Optional; defaults to `15` |
+| `EMAIL_WORKER_MAX_ATTEMPTS` | Optional; defaults to `8` |
+
+Apply Alembic head before starting the worker. Keep `EMAIL_PROVIDER=off` until
+the outbox migration, verified sender domain, and worker are all ready. The
+worker sends transactional messages for circulation and fine notifications,
+and schedules due/overdue reminders. It retries temporary failures and uses a
+stable provider idempotency key. Failed jobs remain in the database for
+diagnosis; credentials are never stored in email rows or exposed to the
+frontend. For local development, run the same worker in a separate terminal
+after setting the environment values. Never put the Resend key in frontend
+environment variables.
+
 See [`architecture.md`](architecture.md) for the current module overview and
 remaining planned modules.
 

@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     RAZORPAY_WEBHOOK_SECRET: str = ""
     RAZORPAY_RETURN_URL: str = "http://localhost:5173/circulation/my-fines"
 
+    EMAIL_PROVIDER: Literal["off", "resend"] = "off"
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = ""
+    EMAIL_FRONTEND_URL: str = "http://localhost:5173"
+    EMAIL_WORKER_POLL_SECONDS: int = 15
+    EMAIL_WORKER_MAX_ATTEMPTS: int = 8
+
     CLOUD_STORAGE_BUCKET: str = ""
     CLOUD_STORAGE_KEY: str = ""
     CLOUD_STORAGE_SECRET: str = ""
@@ -78,6 +85,12 @@ class Settings(BaseSettings):
                 "JWT_SECRET_KEY must be a strong unique value of at least 32 characters. "
                 "Set ALLOW_INSECURE_SECRETS=true only for local development/testing."
             )
+        if self.EMAIL_PROVIDER == "resend" and (not self.RESEND_API_KEY or not self.EMAIL_FROM):
+            raise ValueError(
+                "RESEND_API_KEY and EMAIL_FROM are required when EMAIL_PROVIDER=resend"
+            )
+        if self.EMAIL_WORKER_POLL_SECONDS < 1 or self.EMAIL_WORKER_MAX_ATTEMPTS < 1:
+            raise ValueError("Email worker poll seconds and maximum attempts must be positive")
         return self
 
 

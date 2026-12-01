@@ -114,6 +114,7 @@ Migration files live in `alembic/versions/`:
 | `028_fine_payment_method` | Records online and desk payment channels |
 | `029_cash_payment_method` | Allows verified UPI and staff-recorded cash payment methods |
 | `030_online_payment_methods` | Adds card and net banking payment methods |
+| `031_email_outbox` | Adds the durable transactional email queue |
 
 ---
 
@@ -157,6 +158,14 @@ uv run uvicorn app.main:app --reload --port 8000
 - Health: http://localhost:8000/api/v1/health  
 
 Ensure `CORS_ORIGINS` in `.env` includes your frontend origin (default `http://localhost:5173`).
+
+Transactional email is off by default. After setting the Resend environment
+values described in [`deployment.md`](../docs/deployment.md#configuration-notes-for-implemented-and-future-features)
+and applying migrations, run the worker in a separate terminal:
+
+```bash
+uv run python -m app.workers.email_worker
+```
 
 Each HTTP response includes a `Server-Timing: app;dur=...` header in milliseconds.
 This measures backend processing until response headers are ready; it does not include

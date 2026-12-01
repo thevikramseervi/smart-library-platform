@@ -1,6 +1,6 @@
 # Smart Library Platform - Architecture Document
 
-**Implementation snapshot:** 2026-11-29 (Alembic head `030_online_payment_methods`)
+**Implementation snapshot:** 2026-12-01 (Alembic head `031_email_outbox`)
 
 ## 1. Project Overview
 
@@ -8,7 +8,7 @@ Smart Library Platform is a cloud-based Library Management System developed as a
 
 The current implementation manages physical books, catalog metadata, circulation, reservations, fines, ratings, semantic search, admin user/department management, and role-based dashboards.
 
-Staff QR label printing and issue/return scanning are implemented. Students have library-card QR codes generated from their student codes; staff can scan these on the Issue Book page to find/select the student, with normal review and issue confirmation still required. Staff can attach one private PDF to a catalog title during book creation or from book details; authenticated users can open or download it when Cloudflare R2 is configured. Admin circulation reports and audit history for catalog and digital resources, copies, reference data, departments, user administration, circulation, reservation lifecycle, fines, and circulation policy changes are implemented; broader analytics remain future work. Semantic book search, ratings and reviews, student recommendations with saved feedback, and in-app circulation notifications are implemented.
+Staff QR label printing and issue/return scanning are implemented. Students have library-card QR codes generated from their student codes; staff can scan these on the Issue Book page to find/select the student, with normal review and issue confirmation still required. Staff can attach one private PDF to a catalog title during book creation or from book details; authenticated users can open or download it when Cloudflare R2 is configured. Admin circulation reports and audit history for catalog and digital resources, copies, reference data, departments, user administration, circulation, reservation lifecycle, fines, and circulation policy changes are implemented; broader analytics remain future work. Semantic book search, ratings and reviews, student recommendations with saved feedback, and in-app circulation notifications are implemented. Optional transactional email delivery uses a database outbox and a separate worker when Resend is configured.
 
 ---
 
@@ -260,7 +260,16 @@ Server-side enforcement:
 
 Calendar-day overdue balances accrue for open overdue loans when fine lists, dashboards, or issue eligibility are checked, clamped to `max_fine_amount`. The same overdue fine is finalized using the return date or the staff-entered loss report date. Declaring a loan lost marks both the loan and copy as lost. Staff explicitly enter a replacement amount, and a positive amount creates a separate charge.
 
-Staff can record payment for finalized fines at the desk. When Razorpay is configured, students can select one or more finalized charges and pay the full amount of each selected charge in hosted checkout. Pending checkout prevents staff from recording a second payment for those charges. A signed webhook or a checkout status check triggers provider verification before the backend marks those charges paid. Paid history shows the date and amount of each charge. Paid history identifies verified UPI, card, and net banking, as well as other online, cash, and desk payments. Older payments with no recorded channel show “Method unavailable”. Students and staff can view receipts, including grouped online charges and the Razorpay payment ID.
+Staff can record payment for finalized fines at the desk. When Razorpay is configured, students can select one or more finalized charges and pay the full amount of each selected charge in hosted checkout. Pending checkout prevents staff from recording a second payment for those charges. A signed webhook or a checkout status check triggers provider verification before the backend marks those charges paid. Paid history shows the date and amount of each charge. Paid history identifies verified UPI, card, and net banking, as well as other online, cash, and desk payments. Older payments with no recorded channel show “Method unavailable”. Students and staff can view and download PDF receipts, including grouped online charges and the Razorpay payment ID. Receipt timestamps are displayed in the viewer's local time zone.
+
+Admins and librarians can use **Circulation → Fines → Online payments** to
+search checkout records, inspect the selected charges and Razorpay IDs, and
+recheck pending checkouts in the configured payment mode. Status and date
+filters apply to the complete paginated result set. Date ranges use UTC and
+can filter on checkout creation or recorded payment time. Summary cards count
+pending checkouts, pending checkouts past expiry, and payments recorded today
+(UTC) across test and live modes. A past-expiry checkout stays pending until its
+provider status is verified.
 
 ### Circulation Policy Management Module (Sprint 4.9)
 
@@ -375,7 +384,9 @@ Persistent, user-scoped in-app alerts for issued and returned books, due-soon
 and overdue loans, reservation-ready copies, recorded book losses, overdue fines, and fine payments.
 The notification center supports unread counts and read state.
 Due and overdue reminders are generated when the authenticated user opens the
-app; no background scheduler, email provider, or push service is required.
+app. When configured, the email worker also generates these reminders daily and
+sends transactional messages from a database-backed outbox. Email uses Resend
+and remains disabled until the provider, sender domain, and worker are configured.
 
 ### Broader Analytics (Future)
 
@@ -396,7 +407,7 @@ See [`deployment.md`](deployment.md) for environment variables and checklist.
 
 Digital PDF storage uses a private Cloudflare R2 bucket. The Render backend
 must have the `CLOUD_STORAGE_*` settings configured, and the target database
-must be migrated through the current repository head, `030_online_payment_methods`.
+must be migrated through the current repository head, `031_email_outbox`.
 
 ---
 
