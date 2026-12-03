@@ -18,6 +18,22 @@ from app.repositories.email_outbox_repository import EmailOutboxRepository
 
 logger = logging.getLogger(__name__)
 
+_RESEND_ERROR_NAMES = frozenset({
+    "application_error",
+    "concurrent_idempotent_requests",
+    "daily_quota_exceeded",
+    "invalid_idempotency_key",
+    "invalid_idempotent_request",
+    "invalid_permission",
+    "missing_api_key",
+    "monthly_quota_exceeded",
+    "rate_limit_exceeded",
+    "restricted_api_key",
+    "service_unavailable",
+    "suspended_api_key",
+    "validation_error",
+})
+
 
 class EmailProviderError(Exception):
     """An email-provider error with retry guidance."""
@@ -25,6 +41,24 @@ class EmailProviderError(Exception):
     def __init__(self, message: str, *, retryable: bool) -> None:
         super().__init__(message)
         self.retryable = retryable
+
+
+def _resend_http_error_message(error: HTTPError) -> str:
+    """Keep recognized diagnostics without persisting raw response data."""
+    summary = f"Resend returned HTTP {error.code}"
+    try:
+        with error:
+            body = error.read(4096)
+        if error.code == 403 and body.strip() == b"error code: 1010":
+            return f"{summary} (Cloudflare error 1010: client blocked)"
+        payload = json.loads(body)
+    except (OSError, ValueError, RecursionError):
+        return summary
+
+    name = payload.get("name") if isinstance(payload, dict) else None
+    if isinstance(name, str) and name in _RESEND_ERROR_NAMES:
+        return f"{summary} ({name})"
+    return summary
 
 
 def queue_notification_email(
@@ -108,6 +142,7 @@ def send_email(
             "Authorization": f"Bearer {settings.RESEND_API_KEY}",
             "Content-Type": "application/json",
             "Idempotency-Key": dedupe_key,
+            "User-Agent": "SmartLibraryPlatform/1.0",
         },
         method="POST",
     )
@@ -117,7 +152,7 @@ def send_email(
     except HTTPError as error:
         retryable = error.code in {408, 409, 425, 429} or error.code >= 500
         raise EmailProviderError(
-            f"Resend returned HTTP {error.code}", retryable=retryable
+            _resend_http_error_message(error), retryable=retryable
         ) from error
     except (TimeoutError, URLError, OSError) as error:
         raise EmailProviderError(f"Resend request failed: {error}", retryable=True) from error
