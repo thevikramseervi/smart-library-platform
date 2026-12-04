@@ -3,10 +3,11 @@
 import hashlib
 import hmac
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from app.core.clock import utc_now
 from app.core.config import settings
 from app.models.fine import Fine
 from app.models.transaction import Transaction, TransactionStatus
+from app.repositories.circulation_reports_repository import CirculationReportsRepository
 
 CHECKOUT = "/api/v1/fines/payments/checkout"
 WEBHOOK = "/api/v1/fines/payments/webhook"
@@ -36,10 +38,15 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     student_id = UUID(catalog_book_with_copy["student_id"])
     copy_id = UUID(catalog_book_with_copy["copy_id"])
     now = utc_now()
+    provider_clock = now
+    monkeypatch.setattr("app.services.fine_payment_service.utc_now", lambda: provider_clock)
     student = {"Authorization": f"Bearer {student_token}"}
     staff = {"Authorization": f"Bearer {librarian_token}"}
     fines = []
-    for amount, kind in (("20.00", "OVERDUE"), ("50.25", "REPLACEMENT"), ("100.00", "OVERDUE")):
+    for amount, kind in (
+        ("20.00", "OVERDUE"), ("50.25", "REPLACEMENT"), ("100.00", "OVERDUE"),
+        ("0.60", "OVERDUE"),
+    ):
         loan = Transaction(
             book_copy_id=copy_id,
             student_id=student_id,
@@ -59,10 +66,15 @@ def test_checkout_pays_only_the_selected_finalized_charges(
 
     remote = {}
     creations = 0
+    can_cancel = True
+    reject_creation = False
+    payment_details_requests = 0
 
     def provider(method, path, payload=None):
-        nonlocal creations
+        nonlocal creations, payment_details_requests
         if method == "POST" and path == "payment_links":
+            if reject_creation:
+                raise HTTPException(status_code=502, detail="Simulated provider error")
             creations += 1
             assert payload["amount"] == (7025 if creations == 1 else 10000)
             assert payload["accept_partial"] is False
@@ -78,8 +90,10 @@ def test_checkout_pays_only_the_selected_finalized_charges(
             )
         elif method == "POST":
             assert path == f"payment_links/{remote['id']}/cancel"
-            remote["status"] = "cancelled"
+            if can_cancel:
+                remote["status"] = "cancelled"
         elif path.startswith("payments/"):
+            payment_details_requests += 1
             return {
                 "id": path.split("/")[-1], "status": "captured",
                 "amount": remote["amount"], "currency": "INR", "method": "upi",
@@ -94,6 +108,10 @@ def test_checkout_pays_only_the_selected_finalized_charges(
         client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[0], fines[0]]}).status_code
         == 422
     )
+    minimum = client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[3]]})
+    assert minimum.status_code == 422
+    assert minimum.json()["detail"] == "Online payments start at ₹1.00."
+    assert creations == 0
     payload = {"fine_ids": fines[:2]}
     started = client.post(CHECKOUT, headers=student, json=payload)
     assert started.status_code == 200
@@ -104,6 +122,16 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     assert creations == 1
     assert client.post(CHECKOUT, headers=student, json={"fine_ids": fines[1:]}).status_code == 409
     assert client.post(f"/api/v1/fines/{fines[0]}/pay", headers=staff).status_code == 409
+
+    with monkeypatch.context() as transition:
+        transition.setattr(settings, "RAZORPAY_MODE", "live")
+        transition.setattr(settings, "RAZORPAY_KEY_ID", "rzp_live_local")
+        state = client.get(CHECKOUT, headers=student).json()
+        assert state["mode"] == "live" and state["blocked_by_pending_checkout"]
+        assert state["checkout"] is None
+        assert client.post(CHECKOUT, headers=student, json=payload).status_code == 409
+        assert creations == 1
+        assert client.post(f"/api/v1/fines/{fines[0]}/pay", headers=staff).status_code == 409
 
     # A failed payment attempt leaves the reusable link open and both fines unpaid.
     remote["payments"] = [{"status": "failed", "amount": 7025}]
@@ -123,14 +151,22 @@ def test_checkout_pays_only_the_selected_finalized_charges(
         client.post(WEBHOOK, content=body, headers={"X-Razorpay-Signature": "bad"}).status_code
         == 401
     )
+    webhook_headers = {"X-Razorpay-Signature": signature}
+    assert client.post(WEBHOOK, content=body, headers=webhook_headers).status_code == 503
+    assert not db_session.get(Fine, fines[0]).paid
+
+    provider_clock = now + timedelta(seconds=90)
+    payment_timestamp = int((now + timedelta(seconds=20)).timestamp())
     remote.update(
         status="paid",
         amount_paid=7025,
         payments=[
-            {"status": "captured", "amount": 1, "payment_id": "pay_Test1"},
+            {
+                "status": "captured", "amount": 1, "payment_id": "pay_Test1",
+                "method": "upi", "created_at": payment_timestamp,
+            },
         ],
     )
-    webhook_headers = {"X-Razorpay-Signature": signature}
     assert client.post(WEBHOOK, content=body, headers=webhook_headers).status_code == 502
     assert not db_session.get(Fine, fines[0]).paid
 
@@ -141,11 +177,15 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     assert confirmed["status"] == "paid"
     assert confirmed["checkout_url"] is None
     db_session.expire_all()
-    assert [db_session.get(Fine, fine_id).paid for fine_id in fines] == [True, True, False]
+    assert [db_session.get(Fine, fine_id).paid for fine_id in fines] == [True, True, False, False]
     assert db_session.get(Fine, fines[0]).payment_method == "UPI"
+    assert db_session.get(Fine, fines[0]).paid_at == datetime.fromtimestamp(payment_timestamp, UTC)
+    assert payment_details_requests == 0
     receipt = client.get(f"/api/v1/fines/{fines[0]}/receipt", headers=student)
     assert receipt.status_code == 200
+    assert receipt.headers["Cache-Control"] == "no-store"
     assert receipt.json()["reference"] == "pay_Test1"
+    assert receipt.json()["mode"] == "test"
     assert Decimal(receipt.json()["total"]) == Decimal("70.25")
     assert len(receipt.json()["items"]) == 2
     other_student = {"Authorization": f"Bearer {student2_token}"}
@@ -155,7 +195,19 @@ def test_checkout_pays_only_the_selected_finalized_charges(
 
     remaining = client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[2]]})
     assert remaining.status_code == 200
-    cancelled = client.post(f"{CHECKOUT}/{remaining.json()['id']}/cancel", headers=student)
+    cancel_url = f"{CHECKOUT}/{remaining.json()['id']}/cancel"
+    can_cancel = False
+    assert client.post(cancel_url, headers=student).status_code == 409
+    assert client.post(f"/api/v1/fines/{fines[2]}/pay", headers=staff).status_code == 409
+    remote["status"] = "expired"
+    reject_creation = True
+    assert client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[2]]}).status_code == 502
+    assert client.get(CHECKOUT, headers=student).json()["checkout"]["status"] == "expired"
+    reject_creation = False
+    replacement = client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[2]]})
+    assert replacement.status_code == 200
+    can_cancel = True
+    cancelled = client.post(f"{CHECKOUT}/{replacement.json()['id']}/cancel", headers=student)
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
     assert not db_session.get(Fine, fines[2]).paid
@@ -170,3 +222,16 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     assert receipt.status_code == 200
     assert receipt.json()["payment_method"] == "CASH"
     assert receipt.json()["reference"] is None
+    assert receipt.json()["mode"] is None
+
+    payment_history = client.get(
+        "/api/v1/fines/payments", params={"date_field": "paid"}, headers=staff,
+    )
+    assert payment_history.status_code == 200
+    assert payment_history.json()["items"][0]["id"] == checkout["id"]
+
+    reports = CirculationReportsRepository(db_session)
+    start, end = now.date(), provider_clock.date()
+    assert reports.sum_fines_collected(start, end) == Decimal("100.00")
+    _, _, collections = reports.get_trend(start, end, "day")
+    assert sum(collections.values()) == Decimal("100.00")

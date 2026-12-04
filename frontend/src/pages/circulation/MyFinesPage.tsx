@@ -144,6 +144,7 @@ export function MyFinesPage() {
 
   const startPayment = useMutation({
     mutationFn: startFineCheckout,
+    onMutate: () => queryClient.cancelQueries({ queryKey: ["fines", "checkout"] }),
     onSuccess: (current) => {
       queryClient.setQueryData<FineCheckoutState>(["fines", "checkout"], (previous) =>
         previous ? { ...previous, checkout: current } : previous,
@@ -158,10 +159,14 @@ export function MyFinesPage() {
   });
   const cancelPayment = useMutation({
     mutationFn: cancelFineCheckout,
+    onMutate: () => queryClient.cancelQueries({ queryKey: ["fines", "checkout"] }),
     onSuccess: (current) => {
       queryClient.setQueryData<FineCheckoutState>(["fines", "checkout"], (previous) =>
         previous ? { ...previous, checkout: current } : previous,
       );
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ["fines", "checkout"] });
     },
   });
   const { data, isLoading, isError, refetch } = useQuery({
@@ -180,10 +185,14 @@ export function MyFinesPage() {
   });
   const payableCents = sumFineCents(payable);
   const activeCents = sumFineCents(active);
-  const canPayOnline = Boolean(checkoutState && checkoutState.mode !== "off");
+  const checkoutBlocked = checkoutState?.blocked_by_pending_checkout;
+  const canPayOnline = Boolean(checkoutState && checkoutState.mode !== "off" && !checkoutBlocked);
   const pending = checkout?.status === "pending";
   const eligible = payable.filter((fine) => Number(fine.amount) > 0);
   const selectedFines = eligible.filter((fine) => selected.has(fine.id));
+  const onlineMinimumCents = 100;
+  const selectedCents = sumFineCents(selectedFines);
+  const belowOnlineMinimum = sumFineCents(eligible) < onlineMinimumCents;
   const paymentError = startPayment.error ?? cancelPayment.error;
 
   function toggleFine(id: string) {
@@ -242,7 +251,7 @@ export function MyFinesPage() {
               {payable.length ? (
                 <section aria-labelledby="payable-fines" className="space-y-3">
                   <h2 id="payable-fines" className="text-lg font-semibold">Payable now</h2>
-                  {canPayOnline && eligible.length > 0 && !pending ? (
+                  {canPayOnline && !belowOnlineMinimum && !pending ? (
                     <div className="flex flex-wrap items-center gap-3">
                       <Button
                         variant="outline"
@@ -256,15 +265,18 @@ export function MyFinesPage() {
                       </Button>
                       <Button
                         size="sm"
-                        disabled={!selectedFines.length || startPayment.isPending || checkoutQuery.isError}
+                        disabled={selectedCents < onlineMinimumCents || startPayment.isPending || checkoutQuery.isError}
                         onClick={() => startPayment.mutate(selectedFines.map((fine) => fine.id))}
                       >
                         {startPayment.isPending
                           ? "Opening checkout…"
-                          : `Pay online${selectedFines.length ? ` · ${formatInr(sumFineCents(selectedFines) / 100)}` : ""}`}
+                          : `Pay online${selectedFines.length ? ` · ${formatInr(selectedCents / 100)}` : ""}`}
                       </Button>
                       {checkoutState?.mode === "test" ? (
                         <span className="text-xs text-muted-foreground">Test payment · no money moves</span>
+                      ) : null}
+                      {selectedCents > 0 && selectedCents < onlineMinimumCents ? (
+                        <p className="text-sm text-muted-foreground">Select charges totalling at least ₹1.00.</p>
                       ) : null}
                     </div>
                   ) : null}
@@ -292,7 +304,7 @@ export function MyFinesPage() {
                       </div>
                     </div>
                   ) : null}
-                  {checkoutQuery.isError && canPayOnline ? (
+                  {checkoutQuery.isError ? (
                     <QueryErrorState
                       message="Unable to check online payment status."
                       onRetry={() => void checkoutQuery.refetch()}
@@ -303,16 +315,24 @@ export function MyFinesPage() {
                       {getApiErrorMessage(paymentError, "Unable to complete the checkout request.")}
                     </p>
                   ) : null}
-                  {!canPayOnline && !pending ? (
+                  {checkoutBlocked ? (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      A previous online checkout needs review. Contact the circulation desk.
+                    </p>
+                  ) : null}
+                  {!pending && !checkoutBlocked && !checkoutQuery.isError
+                    && (checkoutState?.mode === "off" || (canPayOnline && belowOnlineMinimum)) ? (
                     <p className="text-sm text-muted-foreground">
-                      Settle these charges at the circulation desk.
+                      {canPayOnline
+                        ? "Online payments start at ₹1.00. Settle this balance at the circulation desk."
+                        : "Settle these charges at the circulation desk."}
                     </p>
                   ) : null}
                   <FineList
                     fines={payable}
                     label="Payable fines"
                     view="payable"
-                    selection={canPayOnline && !pending ? {
+                    selection={canPayOnline && !pending && !belowOnlineMinimum ? {
                       ids: selected,
                       toggle: toggleFine,
                       disabled: startPayment.isPending || checkoutQuery.isError,

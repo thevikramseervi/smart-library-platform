@@ -1328,20 +1328,27 @@ Admin, Librarian
 Students can start a Razorpay hosted checkout by sending one or more full
 charge IDs to `POST /api/v1/fines/payments/checkout` with a `fine_ids` array.
 Only positive, unpaid charges belonging to the student on closed loans are
-eligible. The server calculates the INR amount in paise. An open checkout can
+eligible. The server calculates the INR amount in paise and requires a combined
+total of at least ₹1.00. An open checkout can
 be resumed with the same selection, or cancelled before creating another.
 Staff fine records include `payment_pending` while the charge is in a checkout.
 
 `GET /api/v1/fines/payments/checkout` returns the effective mode (`off`, `test`, or `live`) and the latest
-checkout for that mode, verifying pending status with Razorpay. Students can end their own
+checkout for that mode, verifying pending status with Razorpay. If a pending
+checkout belongs to an inactive mode, the response sets `blocked_by_pending_checkout`
+and omits the checkout link. Students can end their own
 checkout with `POST /api/v1/fines/payments/checkout/{id}/cancel`. A failed
 payment attempt leaves charges unpaid and the checkout available for retry.
-Cancelled or expired checkouts release the charges for a new payment.
+Checkouts release their charges when Razorpay confirms cancellation or expiry.
 
 `POST /api/v1/fines/payments/webhook` verifies Razorpay's signature and
 rechecks status directly with the provider. A verified full capture marks
-the selected charges paid in one transaction. Duplicate callbacks leave the
-settled charges unchanged. Fine responses include `paid` and `paid_at`. The nullable `payment_method` is `UPI`, `CARD`, `NETBANKING`, `ONLINE`, `CASH`, or `DESK`. Online methods are recorded when verified with Razorpay. Older payments without a known channel remain null.
+the selected charges paid in one transaction. Pending status after a terminal
+webhook returns 503 so Razorpay can retry. Duplicate callbacks leave the settled
+charges unchanged. Fine responses include `paid` and `paid_at`, using the provider's
+payment timestamp when available. The nullable `payment_method` is `UPI`, `CARD`,
+`NETBANKING`, `ONLINE`, `CASH`, or `DESK`. Online methods are recorded when verified
+with Razorpay. Older payments without a known channel remain null.
 
 ---
 
@@ -1353,7 +1360,7 @@ ID), `start_date` and `end_date` (inclusive UTC dates), `date_field`
 (`created`, the default, or `paid`), and `status` (`pending`, `paid`, `cancelled`, `expired`,
 `needs_attention`, or `paid_today`). The
 response includes the payment mode and whether the current configuration can
-recheck it. Date filters apply to the selected timestamp. Unpaid checkouts have
+recheck it. Date filters and sorting apply to the selected timestamp. Unpaid checkouts have
 no payment date. An end date before the start date returns 422.
 
 `GET /api/v1/fines/payments/{payment_id}` returns one checkout with its
@@ -1377,8 +1384,9 @@ charges paid. Rechecking a completed payment is safe.
 ## Payment Receipt
 
 `GET /api/v1/fines/{id}/receipt` returns a paid charge's student, payment date,
-method, total, and item details. For an online checkout it includes all charges in
-that checkout and the Razorpay payment ID. Students can access only their own
+method, total, and item details. For an online checkout it includes the mode,
+the Razorpay payment ID, and all charges with the original checkout amounts.
+Students can access only their own
 receipts. Staff can access receipts for any student.
 
 ## Mark Fine Paid

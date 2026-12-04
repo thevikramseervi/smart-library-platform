@@ -24,6 +24,7 @@ class FineReceipt(BaseModel):
     paid_at: datetime | None
     payment_method: str | None
     reference: str | None
+    mode: Literal["test", "live"] | None = None
     total: Decimal
     items: list[ReceiptItem]
 

@@ -29,6 +29,7 @@ export async function downloadReceipt(receipt: FineReceipt, fine: Fine) {
   };
   let y = 0;
   let page = 0;
+  const isTest = receipt.mode === "test";
 
   function roundedBox(x: number, top: number, boxWidth: number, boxHeight: number, radius: number) {
     context.beginPath();
@@ -68,7 +69,8 @@ export async function downloadReceipt(receipt: FineReceipt, fine: Fine) {
     text("Smart Library", margin + 86, 106, "700 30px sans-serif", colors.ink);
     text("CAMPUS KNOWLEDGE HUB", margin + 86, 133, "600 15px sans-serif", colors.muted);
     context.textAlign = "right";
-    text(page === 0 ? "PAYMENT RECORD" : "PAYMENT RECORD · CONTINUED", width - margin, 111, "600 17px sans-serif", colors.muted);
+    const recordLabel = isTest ? "TEST PAYMENT RECORD" : "PAYMENT RECORD";
+    text(page === 0 ? recordLabel : `${recordLabel} · CONTINUED`, width - margin, 111, "600 17px sans-serif", colors.muted);
     context.textAlign = "left";
     context.strokeStyle = colors.border;
     context.lineWidth = 2;
@@ -145,7 +147,7 @@ export async function downloadReceipt(receipt: FineReceipt, fine: Fine) {
 
   startPage();
   text("Payment receipt", margin, y + 28, "700 47px sans-serif", colors.ink);
-  text("A record of your library payment", margin, y + 72, "400 25px sans-serif", colors.muted);
+  text(isTest ? "Simulated payment · no money moved" : "A record of your library payment", margin, y + 72, "400 25px sans-serif", colors.muted);
   y += 115;
 
   context.fillStyle = colors.pale;

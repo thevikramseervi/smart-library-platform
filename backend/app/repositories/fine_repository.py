@@ -41,6 +41,17 @@ class FineRepository(BaseRepository[Fine]):
         )
         return self.db.execute(statement).scalar_one_or_none()
 
+    def receipt_charges(self, payment_id: UUID) -> list[tuple[Fine, Decimal]]:
+        """Load all receipt lines together with the amounts captured at checkout."""
+        rows = self.db.execute(
+            self._with_relations()
+            .add_columns(FinePaymentItem.amount_paise)
+            .join(FinePaymentItem, FinePaymentItem.fine_id == Fine.id)
+            .where(FinePaymentItem.payment_id == payment_id)
+            .order_by(Fine.id)
+        )
+        return [(fine, Decimal(amount_paise) / 100) for fine, amount_paise in rows]
+
     def lock_for_payment(self, fine_id: UUID) -> bool:
         """Serialize staff payment with online checkout for the same fine."""
         return (

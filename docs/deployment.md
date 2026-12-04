@@ -318,6 +318,11 @@ simulated payments.
 Store the API and webhook secrets in the backend environment. Keep the demo
 deployment on its own database and test credentials.
 
+Recheck pending checkouts in **Circulation → Fines → Online payments** before
+changing modes. Open checkouts keep their charges reserved until the original
+mode confirms payment, cancellation, or expiry. Test receipts are labeled as
+simulated, and circulation reports exclude them from revenue totals.
+
 ## Configuration Notes for Implemented and Future Features
 
 Features may require additional configuration:

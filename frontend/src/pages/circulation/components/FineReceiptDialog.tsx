@@ -23,6 +23,9 @@ export function FineReceiptDialog({ fine, onClose }: { fine: Fine | null; onClos
   const receipt = query.data;
   const details = receipt && fine ? (
     <div className="space-y-4 text-sm">
+      {receipt.mode === "test" ? (
+        <p className="rounded-md bg-muted px-3 py-2 font-medium">Test payment · no money moved</p>
+      ) : null}
       <dl className="grid grid-cols-2 gap-3">
         <div><dt className="text-muted-foreground">Student</dt><dd>{receipt.student_name}</dd></div>
         <div><dt className="text-muted-foreground">Paid on (your local time)</dt><dd>{receipt.paid_at ? formatDashboardDateTime(receipt.paid_at) : "Unavailable"}</dd></div>
@@ -30,8 +33,8 @@ export function FineReceiptDialog({ fine, onClose }: { fine: Fine | null; onClos
         {receipt.reference ? <div><dt className="text-muted-foreground">Razorpay payment ID</dt><dd className="break-all">{receipt.reference}</dd></div> : null}
       </dl>
       <ul className="space-y-2 border-y py-3">
-        {receipt.items.map((item) => (
-          <li key={item.inventory_code + item.reason} className="flex justify-between gap-4">
+        {receipt.items.map((item, index) => (
+          <li key={index} className="flex justify-between gap-4">
             <div><p className="font-medium">{item.book_title}</p><p className="text-muted-foreground">{item.inventory_code} · {item.reason}</p></div>
             <span className="whitespace-nowrap">{formatInr(item.amount)}</span>
           </li>

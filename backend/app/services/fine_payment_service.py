@@ -30,6 +30,9 @@ from app.services.audit_log_service import AuditLogService
 from app.services.notification_service import NotificationService
 from app.services.razorpay_client import razorpay_mode, razorpay_request
 
+_MIN_CHECKOUT_PAISE = 100
+_PAYMENT_METHODS = {"upi": "UPI", "card": "CARD", "netbanking": "NETBANKING"}
+
 
 class FinePaymentService:
     def __init__(self, db: Session) -> None:
@@ -120,7 +123,9 @@ class FinePaymentService:
             )
         total = self.db.scalar(select(func.count()).select_from(statement.subquery())) or 0
         rows = self.db.execute(
-            statement.order_by(FinePayment.created_at.desc(), FinePayment.id.desc())
+            statement.order_by(
+                timestamp.desc().nulls_last(), FinePayment.created_at.desc(), FinePayment.id.desc()
+            )
             .offset((page - 1) * page_size)
             .limit(page_size)
         ).all()
@@ -189,7 +194,10 @@ class FinePaymentService:
     def _latest(self, student_id: UUID) -> FinePayment | None:
         return self.db.scalar(
             select(FinePayment)
-            .where(FinePayment.student_id == student_id, FinePayment.mode == self.mode)
+            .where(
+                FinePayment.student_id == student_id,
+                or_(FinePayment.mode == self.mode, FinePayment.status == "pending"),
+            )
             .order_by(
                 (FinePayment.status == "pending").desc(),
                 FinePayment.created_at.desc(),
@@ -235,9 +243,9 @@ class FinePaymentService:
         return [(fine, status) for fine, status in rows]
 
     def get_state(self, student_id: UUID) -> FineCheckoutState:
-        if self.mode == "off":
-            return FineCheckoutState(mode="off")
         checkout = self._latest(student_id)
+        if checkout and checkout.mode != self.mode:
+            return FineCheckoutState(mode=self.mode, blocked_by_pending_checkout=True)
         if checkout and checkout.status == "pending":
             self._refresh(checkout)
         result = FineCheckoutState(
@@ -259,6 +267,11 @@ class FinePaymentService:
         )
         checkout = self._latest(student_id)
         if checkout and checkout.status == "pending":
+            if checkout.mode != self.mode:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A previous online checkout needs review. Contact the circulation desk.",
+                )
             self._refresh(checkout)
             if checkout.status == "pending":
                 result = self._response(checkout)
@@ -283,8 +296,46 @@ class FinePaymentService:
 
         charges = [(fine.id, int(fine.amount * 100)) for fine, _ in fines]
         total = sum(amount for _, amount in charges)
+        if total < _MIN_CHECKOUT_PAISE:
+            self.db.commit()
+            raise HTTPException(status_code=422, detail="Online payments start at ₹1.00.")
         checkout_id = uuid4()
         expires_at = utc_now() + timedelta(minutes=20)
+        try:
+            link_id, url = self._create_provider_link(checkout_id, total, expires_at, callback_url)
+        except HTTPException:
+            # A new link failure must not undo verification of the previous checkout.
+            self.db.commit()
+            raise
+
+        checkout = FinePayment(
+            id=checkout_id,
+            student_id=student_id,
+            mode=self.mode,
+            amount_paise=total,
+            status="pending",
+            provider_link_id=link_id,
+            checkout_url=url,
+            expires_at=expires_at,
+        )
+        self.db.add(checkout)
+        self.db.flush()
+        self.db.add_all(
+            [
+                FinePaymentItem(payment_id=checkout_id, fine_id=fine_id, amount_paise=amount)
+                for fine_id, amount in charges
+            ]
+        )
+        self.db.flush()
+        response = self._response(checkout)
+        self.db.commit()
+        return response
+
+    @staticmethod
+    def _create_provider_link(
+        checkout_id: UUID, total: int, expires_at: datetime, callback_url: str,
+    ) -> tuple[str, str]:
+        """Return a verified, full-amount Razorpay checkout link."""
         result = razorpay_request(
             "POST",
             "payment_links",
@@ -332,31 +383,10 @@ class FinePaymentService:
             or result.get("status") != "created"
             or result.get("amount") != total
             or result.get("currency") != "INR"
+            or result.get("accept_partial") is True
         ):
             raise HTTPException(status_code=502, detail="Unexpected payment provider response.")
-
-        checkout = FinePayment(
-            id=checkout_id,
-            student_id=student_id,
-            mode=self.mode,
-            amount_paise=total,
-            status="pending",
-            provider_link_id=link_id,
-            checkout_url=url,
-            expires_at=expires_at,
-        )
-        self.db.add(checkout)
-        self.db.flush()
-        self.db.add_all(
-            [
-                FinePaymentItem(payment_id=checkout_id, fine_id=fine_id, amount_paise=amount)
-                for fine_id, amount in charges
-            ]
-        )
-        self.db.flush()
-        response = self._response(checkout)
-        self.db.commit()
-        return response
+        return link_id, url
 
     def cancel_checkout(self, student_id: UUID, checkout_id: UUID) -> FineCheckoutResponse:
         self._require_enabled()
@@ -382,6 +412,10 @@ class FinePaymentService:
                 self._refresh(checkout)
                 if checkout.status == "pending":
                     raise
+        if checkout.status == "pending":
+            raise HTTPException(
+                status_code=409, detail="Cancellation is awaiting confirmation from Razorpay."
+            )
         response = self._response(checkout)
         self.db.commit()
         return response
@@ -398,6 +432,10 @@ class FinePaymentService:
         )
         if checkout and checkout.status == "pending":
             self._refresh(checkout)
+            if checkout.status == "pending":
+                raise HTTPException(
+                    status_code=503, detail="Payment status is awaiting confirmation."
+                )
         self.db.commit()
 
     def _refresh(self, checkout: FinePayment) -> None:
@@ -415,7 +453,9 @@ class FinePaymentService:
             raise HTTPException(status_code=502, detail="Could not verify payment details.")
 
         status = link.get("status")
-        payments = link.get("payments") or []
+        payments = link.get("payments")
+        if payments is None:
+            payments = []
         if not isinstance(payments, list) or any(not isinstance(item, dict) for item in payments):
             raise HTTPException(status_code=502, detail="Unexpected payment provider response.")
         if status in ("cancelled", "expired") and link.get("amount_paid") == 0:
@@ -433,31 +473,45 @@ class FinePaymentService:
                 or not re.fullmatch(r"pay_[a-zA-Z0-9]+", captures[0]["payment_id"])
             ):
                 raise HTTPException(status_code=502, detail="Could not verify captured payment.")
-            payment_id = captures[0]["payment_id"]
-            method = "ONLINE"
-            try:
-                payment = razorpay_request("GET", f"payments/{payment_id}")
-                if (
-                    payment.get("id") == payment_id
-                    and payment.get("status") == "captured"
-                    and payment.get("amount") == checkout.amount_paise
-                    and payment.get("currency") == "INR"
-                ):
-                    provider_method = payment.get("method")
-                    if isinstance(provider_method, str):
-                        method = {
-                            "upi": "UPI",
-                            "card": "CARD",
-                            "netbanking": "NETBANKING",
-                        }.get(provider_method, "ONLINE")
-            except HTTPException:
-                # A method lookup failure must not prevent a verified payment from settling.
-                pass
-            self._settle(checkout, payment_id, method)
+            capture = captures[0]
+            payment_id = capture["payment_id"]
+            provider_method, timestamp = capture.get("method"), capture.get("created_at")
+            if not isinstance(provider_method, str) or type(timestamp) is not int:
+                try:
+                    payment = razorpay_request("GET", f"payments/{payment_id}")
+                    if (
+                        payment.get("id") == payment_id
+                        and payment.get("status") == "captured"
+                        and payment.get("amount") == checkout.amount_paise
+                        and payment.get("currency") == "INR"
+                    ):
+                        if not isinstance(provider_method, str):
+                            provider_method = payment.get("method")
+                        if type(timestamp) is not int:
+                            timestamp = payment.get("created_at")
+                except HTTPException:
+                    # Optional metadata must not prevent a verified payment from settling.
+                    pass
+            method = (
+                _PAYMENT_METHODS.get(provider_method, "ONLINE")
+                if isinstance(provider_method, str) else "ONLINE"
+            )
+            now = utc_now()
+            paid_at = now
+            if (
+                type(timestamp) is int
+                and int(checkout.created_at.timestamp()) - 60 <= timestamp <= int(now.timestamp())
+            ):
+                paid_at = datetime.fromtimestamp(timestamp, UTC)
+            self._settle(checkout, payment_id, method, paid_at)
 
-    def _settle(self, checkout: FinePayment, provider_payment_id: str, method: str) -> None:
+    def _settle(
+        self, checkout: FinePayment, provider_payment_id: str, method: str, paid_at: datetime,
+    ) -> None:
         items = self._items(checkout)
         amounts = {item.fine_id: item.amount_paise for item in items}
+        if not items or sum(amounts.values()) != checkout.amount_paise:
+            raise HTTPException(status_code=409, detail="Payment needs staff reconciliation.")
         fines = self._lock_fines(checkout.student_id, list(amounts))
         if len(fines) != len(items) or any(
             fine.paid
@@ -467,13 +521,12 @@ class FinePaymentService:
         ):
             raise HTTPException(status_code=409, detail="Payment needs staff reconciliation.")
 
-        now = utc_now()
         for fine, _ in fines:
             fine.paid = True
-            fine.paid_at = now
+            fine.paid_at = paid_at
             fine.payment_method = method
         checkout.status = "paid"
-        checkout.paid_at = now
+        checkout.paid_at = paid_at
         checkout.provider_payment_id = provider_payment_id
         total = Decimal(checkout.amount_paise) / 100
         NotificationService(self.db).create_once(
@@ -494,6 +547,8 @@ class FinePaymentService:
                 "mode": checkout.mode,
                 "student_id": str(checkout.student_id),
                 "provider_payment_id": provider_payment_id,
+                "payment_method": method,
+                "paid_at": paid_at.isoformat(),
                 "fine_ids": [str(item.fine_id) for item in items],
             },
         )

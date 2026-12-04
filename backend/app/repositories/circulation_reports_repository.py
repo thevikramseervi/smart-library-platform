@@ -14,10 +14,23 @@ from app.models.book_copy import BookCopy, BookCopyStatus
 from app.models.category import Category
 from app.models.department import Department
 from app.models.fine import Fine
+from app.models.fine_payment import FinePayment, FinePaymentItem
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.role import Role
 from app.models.transaction import Transaction
 from app.models.user import User
+
+_SIMULATED_COLLECTION = (
+    select(FinePaymentItem.fine_id)
+    .join(FinePayment, FinePayment.id == FinePaymentItem.payment_id)
+    .where(
+        FinePaymentItem.fine_id == Fine.id,
+        FinePayment.mode == "test",
+        FinePayment.status == "paid",
+    )
+    .correlate(Fine)
+    .exists()
+)
 
 
 @dataclass(frozen=True)
@@ -132,6 +145,7 @@ class CirculationReportsRepository:
         start, end_exclusive = self._range_bounds(start_date, end_date)
         statement = select(func.coalesce(func.sum(Fine.amount), 0)).where(
             Fine.paid.is_(True),
+            ~_SIMULATED_COLLECTION,
             Fine.paid_at >= start,
             Fine.paid_at < end_exclusive,
         )
@@ -182,6 +196,7 @@ class CirculationReportsRepository:
             Fine.paid_at,
             (
                 Fine.paid.is_(True),
+                ~_SIMULATED_COLLECTION,
                 Fine.paid_at >= start,
                 Fine.paid_at < end_exclusive,
             ),

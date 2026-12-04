@@ -148,6 +148,7 @@ export interface FineCheckout {
 export interface FineCheckoutState {
   mode: "off" | "test" | "live";
   checkout: FineCheckout | null;
+  blocked_by_pending_checkout?: boolean;
 }
 
 export async function getFineCheckout(): Promise<FineCheckoutState> {
@@ -170,6 +171,7 @@ export interface FineReceipt {
   paid_at: string | null;
   payment_method: Fine["payment_method"];
   reference: string | null;
+  mode?: "test" | "live" | null;
   total: string;
   items: { book_title: string; inventory_code: string; reason: string; amount: string }[];
 }

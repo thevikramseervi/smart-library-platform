@@ -25,6 +25,7 @@ class FineCheckoutResponse(BaseModel):
 class FineCheckoutState(BaseModel):
     mode: Literal["off", "test", "live"]
     checkout: FineCheckoutResponse | None = None
+    blocked_by_pending_checkout: bool = False
 
 
 class StaffFinePayment(BaseModel):

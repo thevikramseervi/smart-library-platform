@@ -154,6 +154,7 @@ describe("MyFinesPage", () => {
       paid_at: "2026-09-10T12:00:00Z",
       payment_method: "UPI",
       reference: "pay_Test1",
+      mode: "test",
       total: "50.00",
       items: [{ book_title: "Paid Book", inventory_code: "INV-2", reason: "Overdue return", amount: "50.00" }],
     });
@@ -169,6 +170,7 @@ describe("MyFinesPage", () => {
     const dialog = await screen.findByRole("dialog", { name: "Payment receipt" });
     expect(await within(dialog).findByText("pay_Test1")).toBeInTheDocument();
     expect(within(dialog).getByText("UPI")).toBeInTheDocument();
+    expect(within(dialog).getByText("Test payment · no money moved")).toBeInTheDocument();
     expect(within(dialog).getByText("Total paid")).toBeInTheDocument();
     queryClient.clear();
   });
@@ -198,6 +200,22 @@ describe("MyFinesPage", () => {
       ["fine-replacement", "fine-returned"],
       expect.anything(),
     );
+    queryClient.clear();
+  });
+
+  it("shows when a previous checkout needs review", async () => {
+    vi.mocked(getFineCheckout).mockResolvedValue({
+      mode: "live", checkout: null, blocked_by_pending_checkout: true,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter><MyFinesPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/previous online checkout needs review/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pay online" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Settle these charges at the circulation desk.")).not.toBeInTheDocument();
     queryClient.clear();
   });
 });

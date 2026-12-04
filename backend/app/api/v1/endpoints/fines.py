@@ -193,9 +193,11 @@ def list_fines(
 @router.get("/{fine_id}/receipt", response_model=FineReceipt)
 def get_fine_receipt(
     fine_id: UUID,
+    response: Response,
     current_user: User = Depends(require_roles("STUDENT", "LIBRARIAN", "ADMIN")),
     service: FineService = Depends(get_fine_service),
 ) -> FineReceipt:
+    response.headers["Cache-Control"] = "no-store"
     return service.get_receipt(fine_id, current_user)
 
 

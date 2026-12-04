@@ -130,16 +130,9 @@ class FineService:
             .join(FinePaymentItem, FinePaymentItem.payment_id == FinePayment.id)
             .where(FinePaymentItem.fine_id == fine_id, FinePayment.status == "paid")
         )
-        fines = [fine]
-        reference = None
-        if checkout:
-            ids = self.db.scalars(
-                select(FinePaymentItem.fine_id).where(FinePaymentItem.payment_id == checkout.id)
-            ).all()
-            fines = [
-                item for item in (self.repository.get_by_id(item_id) for item_id in ids) if item
-            ]
-            reference = checkout.provider_payment_id
+        charges = (
+            self.repository.receipt_charges(checkout.id) if checkout else [(fine, fine.amount)]
+        )
         return FineReceipt(
             student_name=(
                 f"{fine.transaction.student.first_name} "
@@ -147,16 +140,17 @@ class FineService:
             ),
             paid_at=fine.paid_at,
             payment_method=fine.payment_method,
-            reference=reference,
-            total=sum((item.amount for item in fines), Decimal("0")),
+            reference=checkout.provider_payment_id if checkout else None,
+            mode=checkout.mode if checkout else None,
+            total=sum((amount for _, amount in charges), Decimal("0")),
             items=[
                 ReceiptItem(
                     book_title=item.transaction.book_copy.book.title,
                     inventory_code=item.transaction.book_copy.inventory_code,
                     reason=item.reason,
-                    amount=item.amount,
+                    amount=amount,
                 )
-                for item in fines
+                for item, amount in charges
             ],
         )
 
