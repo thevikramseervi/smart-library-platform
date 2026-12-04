@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.isbn import canonical_isbn
 from app.db.catalog_categories import CATEGORY_DEFINITIONS
 from app.db.open_library_client import (
     BookMetadataClient,
@@ -30,6 +31,7 @@ from app.models.language import Language
 from app.models.publisher import Publisher
 from app.models.reservation import Reservation
 from app.models.transaction import Transaction
+from app.repositories.book_repository import BookRepository
 
 logger = logging.getLogger(__name__)
 
@@ -190,14 +192,12 @@ class CatalogImporter:
         category_name: str,
         stats: ImportStats,
     ) -> Book | None:
-        isbn = normalize_isbn(record.isbn)
+        isbn = canonical_isbn(record.isbn) or normalize_isbn(record.isbn)
         if isbn in self._seen_isbns:
             stats.duplicate_isbns_skipped += 1
             return None
 
-        existing = self.db.execute(
-            select(Book).where(Book.isbn == isbn, Book.deleted_at.is_(None)),
-        ).scalar_one_or_none()
+        existing = BookRepository(self.db).get_by_isbn(isbn)
         if existing is not None:
             stats.duplicate_isbns_skipped += 1
             self._seen_isbns.add(isbn)

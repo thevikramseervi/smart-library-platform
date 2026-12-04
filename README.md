@@ -33,7 +33,7 @@ Smart Library Platform is a web application for managing a library catalog, phys
 | **Authentication & RBAC** | JWT login, current-session server-side logout, in-process failed-login lockout, self-service password change with session rotation, password reset/change revokes prior tokens, role-based route and API protection (Admin, Librarian, Student) |
 | **User Management** | Admin CRUD for users, admin password reset, soft delete, role/department assignment, and optional student admission year |
 | **Department Management** | Admin CRUD for academic departments |
-| **Catalog Management** | Books, authors, categories, publishers, languages |
+| **Catalog Management** | Books, authors, categories, publishers, and languages. Catalog search accepts either equivalent ISBN form, and valid new ISBNs are stored as ISBN-13. |
 | **Digital Books** | With Cloudflare R2 configured and migrations applied, staff can attach one private PDF while creating a title or upload, replace, or remove it later; authenticated users can open or download it from book details |
 | **Inventory / Physical Copies** | Book copies, inventory codes, copy lifecycle (`AVAILABLE`, `BORROWED`, `RESERVED`, `LOST`, `DAMAGED`, `RETIRED`) |
 | **Circulation** | Issue, return, student self-service renewals, staff loss resolution, active/overdue loans (UTC calendar), student loan history, per-student loan limit, server-side staff loan search and pagination; staff can scan copy QR codes and student library-card QR codes while issuing |

@@ -16,6 +16,7 @@ router = APIRouter()
 AuditAction = Literal[
     "BOOK_CREATED",
     "BOOK_UPDATED",
+    "BOOK_MERGED",
     "BOOK_DELETED",
     "DIGITAL_RESOURCE_UPLOADED",
     "DIGITAL_RESOURCE_REMOVED",

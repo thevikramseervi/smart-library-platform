@@ -53,11 +53,13 @@ class RecommendationRepository:
                 func.count(func.distinct(RecommendationFeedback.book_id)),
             )
             .select_from(RecommendationFeedback)
+            .join(Book, Book.id == RecommendationFeedback.book_id)
             .join(BookCategory, BookCategory.book_id == RecommendationFeedback.book_id)
             .join(Category, Category.id == BookCategory.category_id)
             .where(
                 RecommendationFeedback.student_id == student_id,
                 RecommendationFeedback.signal == "LIKE",
+                Book.merged_into_id.is_(None),
                 Category.deleted_at.is_(None),
             )
             .group_by(Category.id, Category.name)
@@ -132,11 +134,14 @@ class RecommendationRepository:
             .where(Transaction.student_id == student_id)
             .group_by(BookCopy.book_id)
         )
-        likes_statement = select(
-            literal("likes"), RecommendationFeedback.book_id, literal(1)
-        ).where(
-            RecommendationFeedback.student_id == student_id,
-            RecommendationFeedback.signal == "LIKE",
+        likes_statement = (
+            select(literal("likes"), RecommendationFeedback.book_id, literal(1))
+            .join(Book, Book.id == RecommendationFeedback.book_id)
+            .where(
+                RecommendationFeedback.student_id == student_id,
+                RecommendationFeedback.signal == "LIKE",
+                Book.merged_into_id.is_(None),
+            )
         )
         ratings: dict[UUID, int] = {}
         borrowed_counts: dict[UUID, int] = {}

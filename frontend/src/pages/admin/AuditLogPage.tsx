@@ -21,6 +21,7 @@ const EXPORT_PAGE_SIZE = 100;
 const actionLabels: Record<AuditAction, string> = {
   BOOK_CREATED: "Book added",
   BOOK_UPDATED: "Book updated",
+  BOOK_MERGED: "Duplicate books merged",
   BOOK_DELETED: "Book removed",
   DIGITAL_RESOURCE_UPLOADED: "Digital PDF uploaded",
   DIGITAL_RESOURCE_REMOVED: "Digital PDF removed",

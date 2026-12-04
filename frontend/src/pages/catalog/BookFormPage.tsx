@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -181,6 +181,10 @@ export function BookFormPage() {
     }
     setDigitalPdf(file);
     return true;
+  }
+
+  if (isEdit && bookQuery.data && bookQuery.data.id !== id) {
+    return <Navigate to={`/catalog/books/${bookQuery.data.id}/edit`} replace />;
   }
 
   return (

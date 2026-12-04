@@ -1,6 +1,6 @@
 # Smart Library Platform - Database Design
 
-**Implementation snapshot:** 2026-12-01 (Alembic head `031_email_outbox`)
+**Implementation snapshot:** 2026-12-04 (Alembic head `032_book_merge_redirects`)
 
 ## Overview
 
@@ -45,7 +45,7 @@ Applied to: `users`, `books`, `authors`, `categories`, `publishers` (when delete
 
 # Implemented Schema
 
-Tables and changes created by Alembic migrations `001` through `031`.
+Tables and changes created by Alembic migrations `001` through `032`.
 
 ## Migration History
 
@@ -82,6 +82,7 @@ Tables and changes created by Alembic migrations `001` through `031`.
 | `029_cash_payment_method` | Allows verified UPI and staff-recorded cash payment methods |
 | `030_online_payment_methods` | Adds verified card and net banking methods |
 | `031_email_outbox` | Adds the durable, idempotent transactional email queue |
+| `032_book_merge_redirects` | Adds references from archived duplicates to surviving records and enforces ISBN uniqueness among active books |
 
 Migration `014` aligns the copy and rating indexes with SQLAlchemy metadata.
 Migration `014` removed the duplicate fines index introduced in `007`. Migration `026` replaces the original fine uniqueness constraint with uniqueness on `(transaction_id, kind)`.
@@ -219,7 +220,8 @@ attached to the book; upload/removal endpoints keep this flag in sync.
 | ------ | ---- | --------------------- |
 | id | UUID | PK |
 | title | VARCHAR(500) | NOT NULL |
-| isbn | VARCHAR(50) | Nullable, UNIQUE |
+| isbn | VARCHAR(50) | Nullable, unique among active books. Valid new ISBNs are stored as ISBN-13. |
+| merged_into_id | UUID | Nullable self-reference. Only archived duplicates can point to another book. |
 | publisher_id | UUID | FK → `publishers.id`, NOT NULL |
 | language_id | UUID | FK → `languages.id`, NOT NULL |
 | edition | VARCHAR(50) | Nullable |

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,9 +27,25 @@ class Book(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     """Library catalog book."""
 
     __tablename__ = "books"
+    __table_args__ = (
+        Index("ix_books_isbn", "isbn"),
+        Index(
+            "uq_books_active_isbn", "isbn", unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        CheckConstraint(
+            "merged_into_id IS NULL OR (merged_into_id <> id AND deleted_at IS NOT NULL)",
+            name="ck_books_merged_record_archived",
+        ),
+    )
 
     title: Mapped[str] = mapped_column(String(500), nullable=False, index=True)
-    isbn: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True, index=True)
+    isbn: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("books.id", name="fk_books_merged_into"),
+        index=True,
+    )
     publisher_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("publishers.id"),

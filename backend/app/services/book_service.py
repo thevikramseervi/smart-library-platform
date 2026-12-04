@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.isbn import canonical_isbn
 from app.models.book import Book
 from app.models.user import User
 from app.repositories.author_repository import AuthorRepository
@@ -162,14 +163,15 @@ class BookService:
 
     def get_book(self, book_id: UUID) -> BookResponse:
         """Return a book by id."""
-        book = self.repository.get_active_by_id(book_id)
+        book = self.repository.get_active_or_merged(book_id)
         if book is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
         return self._to_response(book)
 
     def create_book(self, payload: BookCreate, actor: User) -> BookResponse:
         """Create a book with author and category links."""
-        self._validate_isbn(payload.isbn)
+        isbn = canonical_isbn(payload.isbn) or payload.isbn
+        self._validate_isbn(isbn)
         authors, categories = self._validate_foreign_keys(
             publisher_id=payload.publisher_id,
             language_id=payload.language_id,
@@ -179,7 +181,7 @@ class BookService:
 
         book = Book(
             title=payload.title,
-            isbn=payload.isbn,
+            isbn=isbn,
             publisher_id=payload.publisher_id,
             language_id=payload.language_id,
             edition=payload.edition,
@@ -214,9 +216,10 @@ class BookService:
 
         before = self._audit_snapshot(book)
 
-        if "isbn" in payload.model_fields_set:
-            self._validate_isbn(payload.isbn, exclude_id=book_id)
-            book.isbn = payload.isbn
+        if "isbn" in payload.model_fields_set and payload.isbn != book.isbn:
+            isbn = canonical_isbn(payload.isbn) or payload.isbn
+            self._validate_isbn(isbn, exclude_id=book_id)
+            book.isbn = isbn
 
         publisher_id = payload.publisher_id or book.publisher_id
         language_id = payload.language_id or book.language_id

@@ -757,6 +757,8 @@ Query parameters include `q`, `author_id`, `category_id`, `publisher_id`,
 physical titles), along with `page`, `page_size`, and `sort`. Multiple filters
 are combined with AND. These filters apply to regular catalog search; semantic
 search uses its own query endpoint and does not accept catalog filters.
+Either checksum-valid ISBN form finds the same edition. Full ISBN searches
+accept spaces and hyphens.
 
 ---
 
@@ -765,6 +767,9 @@ search uses its own query endpoint and does not accept catalog filters.
 ```http
 GET /api/v1/books/{id}
 ```
+
+Book detail reads using a retired duplicate ID return the surviving book with
+its canonical `id`. Use that ID for subsequent requests.
 
 ---
 
@@ -1534,7 +1539,7 @@ Business rules:
 * Results are ranked by cosine similarity over current-model vectors in the HNSW index when at least one is available (`used_semantic: true`). Vectors for pending, failed, deleted, or different-model books are excluded.
 * A non-null `score` is the raw cosine similarity rounded to four decimal places. It is useful for comparing the ordering of results for the same query; it is not a calibrated relevance probability or confidence percentage. Results are not discarded using an absolute score threshold.
 * Keyword matches are ordered first by exact title/ISBN, title prefix, title substring, then other title/ISBN/author/publisher matches. ISBN search ignores separators for full ISBN-length queries. A keyword result without a returned vector score has `score: null`; `text_match_count` counts those text-only results.
-* ISBN-10 and ISBN-13 shaped queries bypass vector ranking and return catalog text matches only, avoiding unrelated semantic results for identifier input.
+* ISBN-10 and ISBN-13 shaped queries bypass vector ranking and return catalog text matches only. Checksum-valid ISBN-10 and equivalent ISBN-13 inputs match the same edition.
 * Semantic candidates are over-fetched and diversified so the first results favor distinct titles. Additional editions remain in the response after the first occurrence of each title when they fit within `limit`.
 * With `BAAI/bge-small-en-v1.5`, search queries receive the model's retrieval instruction prefix. Indexed book documents are embedded without that prefix; a query-instruction change does not require reindexing.
 * If there are no usable current-model vectors or semantic inference fails, the endpoint returns keyword matches (`used_semantic: false`, `score: null` for every result). Inference failures are logged.
@@ -1968,7 +1973,7 @@ Query parameters:
 |-----------|-------|
 | `page` | 1-based page, defaults to `1` |
 | `page_size` | 1–100, defaults to `20` |
-| `action` | `BOOK_CREATED`, `BOOK_UPDATED`, `BOOK_DELETED`, `DIGITAL_RESOURCE_UPLOADED`, `DIGITAL_RESOURCE_REMOVED`, `COPY_CREATED`, `COPY_UPDATED`, `AUTHOR_CREATED`, `AUTHOR_UPDATED`, `AUTHOR_DELETED`, `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `PUBLISHER_CREATED`, `PUBLISHER_UPDATED`, `PUBLISHER_DELETED`, `LANGUAGE_CREATED`, `DEPARTMENT_CREATED`, `DEPARTMENT_UPDATED`, `DEPARTMENT_DELETED`, `USER_CREATED`, `USER_UPDATED`, `USER_DEACTIVATED`, `USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`, `BOOK_ISSUED`, `BOOK_RETURNED`, `BOOK_DECLARED_LOST`, `BOOK_RENEWED`, `RESERVATION_CREATED`, `RESERVATION_CANCELLED`, `RESERVATION_EXPIRED`, `RESERVATION_FULFILLED`, `FINE_RECORDED`, `FINE_PAID`, or `CIRCULATION_POLICY_UPDATED` |
+| `action` | `BOOK_CREATED`, `BOOK_UPDATED`, `BOOK_MERGED`, `BOOK_DELETED`, `DIGITAL_RESOURCE_UPLOADED`, `DIGITAL_RESOURCE_REMOVED`, `COPY_CREATED`, `COPY_UPDATED`, `AUTHOR_CREATED`, `AUTHOR_UPDATED`, `AUTHOR_DELETED`, `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `PUBLISHER_CREATED`, `PUBLISHER_UPDATED`, `PUBLISHER_DELETED`, `LANGUAGE_CREATED`, `DEPARTMENT_CREATED`, `DEPARTMENT_UPDATED`, `DEPARTMENT_DELETED`, `USER_CREATED`, `USER_UPDATED`, `USER_DEACTIVATED`, `USER_PASSWORD_RESET`, `USER_PASSWORD_CHANGED`, `BOOK_ISSUED`, `BOOK_RETURNED`, `BOOK_DECLARED_LOST`, `BOOK_RENEWED`, `RESERVATION_CREATED`, `RESERVATION_CANCELLED`, `RESERVATION_EXPIRED`, `RESERVATION_FULFILLED`, `FINE_RECORDED`, `FINE_PAID`, or `CIRCULATION_POLICY_UPDATED` |
 | `q` | Search actor name/email, summary, entity type, or entity ID; max 200 characters |
 | `start_date`, `end_date` | Inclusive UTC calendar dates; start must be on or before end |
 

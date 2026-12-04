@@ -3,7 +3,7 @@ import { ArrowLeft, BookOpen, Printer } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -275,6 +275,9 @@ export function BookDetailPage() {
   }
 
   const book = bookQuery.data;
+  if (book.id !== id) {
+    return <Navigate to={`/catalog/books/${book.id}`} replace />;
+  }
   const availability =
     !isStaff && myReservationsQuery.isSuccess
       ? getBookAvailability(book, activeReservation)

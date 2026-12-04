@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.isbn import equivalent_isbns
 from app.core.sql import contains_pattern
 from app.models.author import Author
 from app.models.book import Book
@@ -42,15 +43,37 @@ class BookRepository(BaseRepository[Book]):
         )
         return self.db.execute(statement).unique().scalar_one_or_none()
 
+    def get_active_or_merged(self, book_id: UUID) -> Book | None:
+        """Read a book using either its current ID or a retired duplicate ID."""
+        target_id = (
+            select(func.coalesce(Book.merged_into_id, Book.id))
+            .where(Book.id == book_id)
+            .correlate(None)
+            .scalar_subquery()
+        )
+        statement = self._with_relations().where(
+            Book.id == target_id, Book.deleted_at.is_(None),
+        )
+        return self.db.execute(statement).unique().scalar_one_or_none()
+
+    @staticmethod
+    def _compact_isbn():
+        return func.regexp_replace(func.lower(Book.isbn), r"[^a-z0-9]", "", "g")
+
     def get_by_isbn(self, isbn: str, *, exclude_id: UUID | None = None) -> Book | None:
-        """Fetch a non-deleted book by ISBN."""
+        """Find a non-deleted book with this ISBN or an equivalent ISBN."""
+        equivalents = equivalent_isbns(isbn)
+        isbn_match = (
+            self._compact_isbn().in_([form.lower() for form in equivalents])
+            if equivalents else Book.isbn == isbn
+        )
         statement = select(Book).where(
-            Book.isbn == isbn,
+            isbn_match,
             Book.deleted_at.is_(None),
         )
         if exclude_id is not None:
             statement = statement.where(Book.id != exclude_id)
-        return self.db.execute(statement).scalar_one_or_none()
+        return self.db.scalar(statement.order_by(Book.isbn, Book.id).limit(1))
 
     def list_books(
         self,
@@ -86,13 +109,16 @@ class BookRepository(BaseRepository[Book]):
         if q:
             pattern = contains_pattern(q)
             normalized_isbn_query = re.sub(r"[^a-z0-9]", "", q.casefold())
+            equivalents = equivalent_isbns(q)
             isbn_match = (
-                func.regexp_replace(func.lower(Book.isbn), r"[^a-z0-9]", "", "g").ilike(
-                    contains_pattern(normalized_isbn_query)
-                )
+                self._compact_isbn().ilike(contains_pattern(normalized_isbn_query))
                 if len(normalized_isbn_query) >= 10
                 else False
             )
+            if equivalents:
+                isbn_match = or_(
+                    isbn_match, self._compact_isbn().in_([form.lower() for form in equivalents]),
+                )
             id_query = (
                 id_query.outerjoin(Book.authors)
                 .outerjoin(Book.publisher)

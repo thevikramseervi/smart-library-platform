@@ -49,6 +49,32 @@ uv run alembic upgrade head
 
 **Do not** run autogenerate migrations in production without review.
 
+### Merge catalog records with equivalent ISBNs
+
+Apply `032_book_merge_redirects` and deploy the updated backend and frontend
+before merging. This lets existing book detail and edit URLs resolve to the
+surviving book. Run the preview against the database you intend to change.
+
+```bash
+cd backend
+uv run python -m app.scripts.merge_isbn_duplicates
+```
+
+Review the listed books and resolve any blockers. Keep a restorable database
+snapshot before applying. For example, if the reviewed preview reports 45
+duplicate records, run the following command.
+
+```bash
+uv run python -m app.scripts.merge_isbn_duplicates --apply --expect-merges 45
+```
+
+The command updates the catalog in one transaction and writes the merge to the
+audit log. Copy IDs, QR codes, loans, reservations, and reviews are retained.
+Previously archived books and their copies keep their original records.
+Any ISBN-only updates and merged books whose search text changed can be
+reindexed through the admin Search Index page. Run the preview again to confirm
+there are no remaining merges or ISBN updates.
+
 ### 3. Seed strategy
 
 | Environment | Recommendation |
@@ -184,7 +210,7 @@ Same pattern: install with `uv sync`, migrate on deploy, start Uvicorn on `$PORT
 ## Post-Deploy Checklist
 
 - [ ] `DATABASE_URL` set with `sslmode=require` (Neon)
-- [ ] `uv run alembic upgrade head` succeeded (current repository head: `031_email_outbox`; use `alembic heads` to verify the checked-out revision)
+- [ ] `uv run alembic upgrade head` succeeded (use `alembic heads` to verify the checked-out revision)
 - [ ] `JWT_SECRET_KEY` is a strong unique value — the server **refuses to start** on known defaults or secrets under 32 characters
 - [ ] `CORS_ORIGINS` includes the exact Vercel frontend URL (scheme + host, no trailing slash)
 - [ ] `VITE_API_BASE_URL` points to the deployed backend `/api/v1`
@@ -240,7 +266,7 @@ Returns `200` with `status: ok` when the database is reachable; `503` when degra
 
 ## Optional Online Fine Payments
 
-Apply all migrations through the current repository head (`031_email_outbox`)
+Apply all migrations through the current repository head
 to the database the deployed backend uses. A Render backend connected to Neon
 uses that Neon database.
 Checkout is off by default (`RAZORPAY_MODE=off`).

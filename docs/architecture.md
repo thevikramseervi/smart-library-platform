@@ -1,6 +1,6 @@
 # Smart Library Platform - Architecture Document
 
-**Implementation snapshot:** 2026-12-01 (Alembic head `031_email_outbox`)
+**Implementation snapshot:** 2026-12-04 (Alembic head `032_book_merge_redirects`)
 
 ## 1. Project Overview
 
@@ -408,7 +408,7 @@ See [`deployment.md`](deployment.md) for environment variables and checklist.
 
 Digital PDF storage uses a private Cloudflare R2 bucket. The Render backend
 must have the `CLOUD_STORAGE_*` settings configured, and the target database
-must be migrated through the current repository head, `031_email_outbox`.
+must be migrated through the current repository head.
 
 ---
 

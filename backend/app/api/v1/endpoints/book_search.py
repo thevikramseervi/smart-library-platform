@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.core.config import settings
+from app.core.isbn import canonical_isbn
 from app.models.user import User
 from app.schemas.book import SemanticSearchResponse, SemanticSearchResult
 from app.services.book_service import BookService
@@ -61,7 +62,10 @@ def _text_match_priority(book, query: str) -> int:
     normalized_query = _normalized(query)
     title = _normalized(book.title)
     isbn = _normalized(book.isbn)
-    if normalized_query and normalized_query in {title, isbn}:
+    query_isbn = canonical_isbn(query)
+    if (normalized_query and normalized_query in {title, isbn}) or (
+        query_isbn is not None and query_isbn == canonical_isbn(book.isbn)
+    ):
         return 0
     if normalized_query and title.startswith(normalized_query):
         return 1
