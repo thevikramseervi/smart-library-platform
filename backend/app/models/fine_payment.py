@@ -28,6 +28,10 @@ class FinePayment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
             postgresql_where=text("status = 'pending'"),
         ),
         Index("ix_fine_payments_student_created", "student_id", "created_at"),
+        Index(
+            "ix_fine_payments_due_recheck", "mode", "next_recheck_at", "id",
+            postgresql_where=text("status = 'pending' AND next_recheck_at IS NOT NULL"),
+        ),
     )
 
     student_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
@@ -39,6 +43,9 @@ class FinePayment(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     checkout_url: Mapped[str] = mapped_column(String(512))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_recheck_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=text("now() + interval '2 minutes'")
+    )
 
 
 class FinePaymentItem(Base):

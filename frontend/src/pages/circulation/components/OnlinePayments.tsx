@@ -28,7 +28,7 @@ function statusLabel(status: StaffFinePayment["status"]) {
 
 function PaymentStatus({ payment }: { payment: StaffFinePayment }) {
   const variant = payment.status === "paid" ? "success" : payment.status === "pending" ? "warning" : "default";
-  return <StatusBadge label={statusLabel(payment.status)} variant={variant} />;
+  return <StatusBadge label={payment.needs_attention ? "Needs attention" : statusLabel(payment.status)} variant={variant} />;
 }
 
 export function OnlinePayments() {
@@ -103,7 +103,7 @@ export function OnlinePayments() {
     <div className="space-y-5">
       <OnlinePaymentDetails paymentId={selectedPaymentId} onClose={() => setSelectedPaymentId(null)} />
       <p className="text-sm text-muted-foreground">
-        Find a checkout and recheck pending payments with Razorpay.
+        Review online checkouts or recheck a pending payment with Razorpay.
       </p>
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">
@@ -115,7 +115,7 @@ export function OnlinePayments() {
           <div className="grid gap-3 sm:grid-cols-3">
             {([
               { label: "Pending payments", key: "pending", icon: Clock3, hint: "Awaiting confirmation" },
-              { label: "Needs attention", key: "needs_attention", icon: AlertCircle, hint: "Pending past expiry" },
+              { label: "Needs attention", key: "needs_attention", icon: AlertCircle, hint: "Unresolved payments to review" },
               { label: "Paid today", key: "paid_today", icon: CheckCircle2, hint: "Confirmed today (UTC)" },
             ] as const).map(({ label, key, icon: Icon, hint }) => (
               <button

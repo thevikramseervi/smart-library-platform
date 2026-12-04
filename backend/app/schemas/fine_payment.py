@@ -41,6 +41,7 @@ class StaffFinePayment(BaseModel):
     created_at: datetime
     paid_at: datetime | None
     can_recheck: bool
+    needs_attention: bool
 
 
 class StaffPaymentSummary(BaseModel):

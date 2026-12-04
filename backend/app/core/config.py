@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str = ""
     RAZORPAY_WEBHOOK_SECRET: str = ""
     RAZORPAY_RETURN_URL: str = "http://localhost:5173/circulation/my-fines"
+    RAZORPAY_RECONCILIATION_ENABLED: bool = True
 
     EMAIL_PROVIDER: Literal["off", "resend"] = "off"
     RESEND_API_KEY: str = ""

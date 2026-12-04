@@ -194,6 +194,7 @@ export interface StaffFinePayment {
   created_at: string;
   paid_at: string | null;
   can_recheck: boolean;
+  needs_attention: boolean;
 }
 
 export async function listOnlinePayments(params: {

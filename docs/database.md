@@ -1,6 +1,6 @@
 # Smart Library Platform - Database Design
 
-**Implementation snapshot:** 2026-12-04 (Alembic head `032_book_merge_redirects`)
+**Implementation snapshot:** 2026-12-04 (Alembic head `033_payment_reconciliation`)
 
 ## Overview
 
@@ -45,7 +45,7 @@ Applied to: `users`, `books`, `authors`, `categories`, `publishers` (when delete
 
 # Implemented Schema
 
-Tables and changes created by Alembic migrations `001` through `032`.
+Tables and changes created by Alembic migrations `001` through `033`.
 
 ## Migration History
 
@@ -83,6 +83,7 @@ Tables and changes created by Alembic migrations `001` through `032`.
 | `030_online_payment_methods` | Adds verified card and net banking methods |
 | `031_email_outbox` | Adds the durable, idempotent transactional email queue |
 | `032_book_merge_redirects` | Adds references from archived duplicates to surviving records and enforces ISBN uniqueness among active books |
+| `033_payment_reconciliation` | Schedules background rechecks for pending Razorpay checkouts |
 
 Migration `014` aligns the copy and rating indexes with SQLAlchemy metadata.
 Migration `014` removed the duplicate fines index introduced in `007`. Migration `026` replaces the original fine uniqueness constraint with uniqueness on `(transaction_id, kind)`.
@@ -374,6 +375,7 @@ Business rules:
 Migration `027_fine_payments` adds both tables.
 
 - `fine_payments` stores the student, total in paise, mode (`test` or `live`), status (`pending`, `paid`, `cancelled`, or `expired`), provider link and payment IDs, checkout URL, and timestamps. A partial unique index allows at most one pending checkout per student.
+- Migration `033_payment_reconciliation` adds `next_recheck_at` and a partial index for due checks by mode. A pending checkout with a null schedule requires staff attention. Existing pending checkouts are due for an initial recheck after the migration.
 - `fine_payment_items` stores each selected fine and its amount in paise. The primary key is `(payment_id, fine_id)`. A confirmed checkout marks its selected fines paid together.
 - Fine records store `UPI`, `CARD`, or `NETBANKING` when Razorpay confirms the method, `ONLINE` for other or unverified online methods, `CASH` for cash recorded by staff, or `DESK` for other desk payments. Historical confirmed online checkouts are backfilled as `ONLINE`; other older payments retain a null method.
 

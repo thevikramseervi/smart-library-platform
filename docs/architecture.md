@@ -1,6 +1,6 @@
 # Smart Library Platform - Architecture Document
 
-**Implementation snapshot:** 2026-12-04 (Alembic head `032_book_merge_redirects`)
+**Implementation snapshot:** 2026-12-04 (Alembic head `033_payment_reconciliation`)
 
 ## 1. Project Overview
 

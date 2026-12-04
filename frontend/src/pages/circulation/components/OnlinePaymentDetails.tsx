@@ -30,6 +30,11 @@ export function OnlinePaymentDetails({ paymentId, onClose }: {
         ) : null}
         {payment ? (
           <div className="space-y-5 text-sm">
+            {payment.needs_attention ? (
+              <p role="status" className="rounded-md bg-muted px-3 py-2">
+                Review this checkout in Razorpay before accepting another payment for these charges.
+              </p>
+            ) : null}
             <dl className="grid gap-4 sm:grid-cols-2">
               <div>
                 <dt className="text-muted-foreground">Student</dt>

@@ -202,7 +202,11 @@ def test_checkout_pays_only_the_selected_finalized_charges(
     remote["status"] = "expired"
     reject_creation = True
     assert client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[2]]}).status_code == 502
-    assert client.get(CHECKOUT, headers=student).json()["checkout"]["status"] == "expired"
+    previous_checkout = client.get(
+        f"/api/v1/fines/payments/{remaining.json()['id']}", headers=staff,
+    )
+    assert previous_checkout.status_code == 200
+    assert previous_checkout.json()["status"] == "expired"
     reject_creation = False
     replacement = client.post(CHECKOUT, headers=student, json={"fine_ids": [fines[2]]})
     assert replacement.status_code == 200

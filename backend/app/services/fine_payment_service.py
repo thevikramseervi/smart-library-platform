@@ -1,12 +1,14 @@
 """Create and reconcile grouped online fine payments."""
 
+import logging
 import re
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.clock import utc_now
@@ -32,12 +34,23 @@ from app.services.razorpay_client import razorpay_mode, razorpay_request
 
 _MIN_CHECKOUT_PAISE = 100
 _PAYMENT_METHODS = {"upi": "UPI", "card": "CARD", "netbanking": "NETBANKING"}
+_RECHECK_INTERVAL = timedelta(minutes=2)
+_OVERDUE_RECHECK_INTERVAL = timedelta(minutes=10)
+_RECHECK_AFTER_EXPIRY = timedelta(hours=24)
+logger = logging.getLogger(__name__)
 
 
 class FinePaymentService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.mode = razorpay_mode()
+
+    def _needs_attention(self, now: datetime) -> ColumnElement[bool]:
+        return (FinePayment.status == "pending") & or_(
+            FinePayment.expires_at <= now,
+            FinePayment.next_recheck_at.is_(None),
+            FinePayment.mode != self.mode,
+        )
 
     def _staff_response(self, payment: FinePayment, student: User) -> StaffFinePayment:
         return StaffFinePayment(
@@ -53,6 +66,11 @@ class FinePaymentService:
             created_at=payment.created_at,
             paid_at=payment.paid_at,
             can_recheck=payment.status == "pending" and payment.mode == self.mode,
+            needs_attention=payment.status == "pending" and (
+                payment.expires_at <= utc_now()
+                or payment.next_recheck_at is None
+                or payment.mode != self.mode
+            ),
         )
 
     def staff_payment_summary(self) -> StaffPaymentSummary:
@@ -67,7 +85,7 @@ class FinePaymentService:
         row = self.db.execute(
             select(
                 func.count().filter(pending),
-                func.count().filter(pending & (FinePayment.expires_at <= now)),
+                func.count().filter(self._needs_attention(now)),
                 func.count().filter(paid_today),
             )
         ).one()
@@ -85,9 +103,7 @@ class FinePaymentService:
     ) -> PaginatedResponse[StaffFinePayment]:
         statement = select(FinePayment, User).join(User, FinePayment.student_id == User.id)
         if status_filter == "needs_attention":
-            statement = statement.where(
-                FinePayment.status == "pending", FinePayment.expires_at <= utc_now()
-            )
+            statement = statement.where(self._needs_attention(utc_now()))
         elif status_filter == "paid_today":
             start_of_day = datetime.combine(utc_now().date(), time.min, tzinfo=UTC)
             statement = statement.where(
@@ -438,6 +454,48 @@ class FinePaymentService:
                 )
         self.db.commit()
 
+    def reconcile_next_due_payment(self) -> bool:
+        """Check one due checkout while excluding concurrent settlement of the same row."""
+        if self.mode == "off":
+            return False
+        checkout = self.db.scalar(
+            select(FinePayment)
+            .where(
+                FinePayment.mode == self.mode,
+                FinePayment.status == "pending",
+                FinePayment.next_recheck_at <= utc_now(),
+            )
+            .order_by(FinePayment.next_recheck_at, FinePayment.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if checkout is None:
+            return False
+
+        needs_review = False
+        try:
+            with self.db.begin_nested():
+                self._refresh(checkout)
+        except HTTPException as exc:
+            needs_review = exc.status_code == 409
+            logger.warning(
+                "Payment recheck returned HTTP %s for checkout %s", exc.status_code, checkout.id,
+            )
+        except IntegrityError:
+            # Keep the reservation and let staff resolve conflicting settlement records.
+            needs_review = True
+            logger.error("Payment recheck needs review for checkout %s", checkout.id)
+
+        now = utc_now()
+        expiry_limit = checkout.expires_at + _RECHECK_AFTER_EXPIRY
+        if checkout.status != "pending" or needs_review or now >= expiry_limit:
+            checkout.next_recheck_at = None
+        else:
+            interval = _RECHECK_INTERVAL if now < checkout.expires_at else _OVERDUE_RECHECK_INTERVAL
+            checkout.next_recheck_at = min(now + interval, expiry_limit)
+        self.db.commit()
+        return True
+
     def _refresh(self, checkout: FinePayment) -> None:
         self._apply_status(
             checkout, razorpay_request("GET", f"payment_links/{checkout.provider_link_id}")
@@ -504,6 +562,8 @@ class FinePaymentService:
             ):
                 paid_at = datetime.fromtimestamp(timestamp, UTC)
             self._settle(checkout, payment_id, method, paid_at)
+        if checkout.status != "pending":
+            checkout.next_recheck_at = None
 
     def _settle(
         self, checkout: FinePayment, provider_payment_id: str, method: str, paid_at: datetime,

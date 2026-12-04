@@ -32,6 +32,12 @@ def _disable_background_model_prewarm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "SEMANTIC_SEARCH_PREWARM_ENABLED", False)
 
 
+@pytest.fixture(autouse=True)
+def _disable_background_payment_reconciliation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Payment tests reconcile explicitly against their isolated sessions."""
+    monkeypatch.setattr(settings, "RAZORPAY_RECONCILIATION_ENABLED", False)
+
+
 @pytest.fixture
 def db_connection() -> Generator[Connection, None, None]:
     """Open a connection wrapped in an outer transaction that is rolled back after each test."""

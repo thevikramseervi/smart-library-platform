@@ -1350,6 +1350,10 @@ payment timestamp when available. The nullable `payment_method` is `UPI`, `CARD`
 `NETBANKING`, `ONLINE`, `CASH`, or `DESK`. Online methods are recorded when verified
 with Razorpay. Older payments without a known channel remain null.
 
+The backend also rechecks due pending payments in the configured mode. It uses
+the same verification and settlement rules as webhooks, even if the student
+doesn't return from checkout.
+
 ---
 
 ## Staff Online Payment Reconciliation
@@ -1359,8 +1363,8 @@ with Razorpay. Older payments without a known channel remain null.
 ID), `start_date` and `end_date` (inclusive UTC dates), `date_field`
 (`created`, the default, or `paid`), and `status` (`pending`, `paid`, `cancelled`, `expired`,
 `needs_attention`, or `paid_today`). The
-response includes the payment mode and whether the current configuration can
-recheck it. Date filters and sorting apply to the selected timestamp. Unpaid checkouts have
+response includes the payment mode, whether the current configuration can
+recheck it, and `needs_attention`. Date filters and sorting apply to the selected timestamp. Unpaid checkouts have
 no payment date. An end date before the start date returns 422.
 
 `GET /api/v1/fines/payments/{payment_id}` returns one checkout with its
@@ -1369,7 +1373,9 @@ come from the checkout snapshots; each item also reports whether the fine is
 currently paid. This endpoint is available only to admins and librarians.
 
 `GET /api/v1/fines/payments/summary` returns counts of pending checkouts,
-pending checkouts past their expiry time, and payments recorded as paid today.
+checkouts that need attention, and payments recorded as paid today. Pending
+checkouts need attention when past expiry, when automatic rechecks stop, or when
+their mode is unavailable.
 The day uses UTC. Counts include test and live payments and do not depend on the
 search filter. Expired-time pending checkouts remain pending until verified.
 

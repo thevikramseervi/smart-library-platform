@@ -323,6 +323,22 @@ changing modes. Open checkouts keep their charges reserved until the original
 mode confirms payment, cancellation, or expiry. Test receipts are labeled as
 simulated, and circulation reports exclude them from revenue totals.
 
+### Automatic reconciliation
+
+Apply migration `033_payment_reconciliation` before deploying the updated backend.
+The backend starts a reconciliation worker when Razorpay is configured. It runs
+inside the existing API service and works independently of the email worker.
+Set `RAZORPAY_RECONCILIATION_ENABLED=false` to pause automatic checks while keeping
+webhooks, checkout status checks, and staff rechecks available.
+
+The worker checks due checkouts on startup and waits up to ten minutes between
+passes when idle. It schedules retries two minutes apart before expiry and ten
+minutes apart after expiry, until 24 hours after expiry. The backend must be
+running for background checks to occur. A provider-confirmed capture updates
+the selected charges, notifications, and audit log. A verified cancellation or
+expiry releases the charges. Checkouts that remain unresolved or conflict with
+local charge records appear under **Needs attention** for staff review.
+
 ## Configuration Notes for Implemented and Future Features
 
 Features may require additional configuration:
